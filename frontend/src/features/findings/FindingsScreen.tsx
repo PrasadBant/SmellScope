@@ -116,7 +116,7 @@ export const FindingsScreen: React.FC = () => {
     return latestRunResult.classes as unknown as ClassAuditResult[];
   }, [latestRunResult]);
 
-  const activeClass = selectedClass || (availableClasses.length > 0 ? availableClasses[0].class : "PortScan");
+  const activeClass = selectedClass || availableClasses[0]?.class || "";
   const classData = useMemo(() => {
     return availableClasses.find((c) => c.class === activeClass) || availableClasses[0];
   }, [availableClasses, activeClass]);

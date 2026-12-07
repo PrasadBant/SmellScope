@@ -189,20 +189,20 @@ export interface PaperHeuristics {
   details: Record<string, any>;
 }
 
+/** Metrics of one partition, with the exact field names the backend emits (smellscope/core/eval.py). */
 export interface PartitionMetrics {
-  accuracy: number | null;
-  macro_f1: number | null;
-  weighted_f1: number | null;
-  precision: number | null;
-  recall: number | null;
-  fpr: number | null;
-  fnr: number | null;
-  tpr: number | null;
-  tnr: number | null;
-  roc_auc: number | null;
-  pr_auc: number | null;
-  confusion_matrix: number[][] | null;
-  per_class?: Record<string, { recall: number | null; precision: number | null; f1: number | null; n: number }>;
+  acc?: number | null;
+  f1?: number | null;
+  weighted_f1?: number | null;
+  precision?: number | null;
+  tpr?: number | null;
+  tnr?: number | null;
+  fpr?: number | null;
+  fnr?: number | null;
+  roc_auc?: number | null;
+  pr_auc?: number | null;
+  confusion_matrix?: number[][] | null;
+  n?: number;
 }
 
 export interface InspectionDimension {
@@ -234,6 +234,8 @@ export interface BaselineMetrics {
   pr_auc?: number | null;
   confusion_matrix?: number[][] | null;
   n_test: number | null;
+  /** Partition the headline metrics were measured on: "validation" (development) or "test" (legacy policy). */
+  evaluation_partition?: "validation" | "test";
   train?: PartitionMetrics;
   val?: PartitionMetrics;
   test?: PartitionMetrics;

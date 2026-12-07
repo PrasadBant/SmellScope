@@ -81,6 +81,10 @@ const FlagChecklist: React.FC<{ sfi: any }> = ({ sfi }) => {
   );
 };
 
+/** Partition metrics are read from the partition's own measured fields only; a missing value is "N/A", never another partition's number. */
+const fmtPct = (v: number | null | undefined) => (typeof v === "number" ? `${(v * 100).toFixed(1)}%` : "N/A");
+const fmtRoc = (v: number | null | undefined) => (typeof v === "number" ? v.toFixed(3) : "N/A");
+
 export const AuditScreen: React.FC = () => {
   const navigate = useNavigate();
   const {
@@ -138,7 +142,7 @@ export const AuditScreen: React.FC = () => {
     return latestRunResult.classes as unknown as ClassAuditResult[];
   }, [latestRunResult]);
 
-  const activeClass = selectedClass || (availableClasses.length > 0 ? availableClasses[0].class : "PortScan");
+  const activeClass = selectedClass || availableClasses[0]?.class || "";
   const classData = useMemo(() => {
     return availableClasses.find((c) => c.class === activeClass) || availableClasses[0];
   }, [availableClasses, activeClass]);
@@ -516,12 +520,12 @@ export const AuditScreen: React.FC = () => {
             <MetricCard
               title="Baseline Accuracy"
               value={classData.baseline.acc !== null ? `${(classData.baseline.acc * 100).toFixed(1)}%` : "N/A"}
-              subtitle="Locked holdout test accuracy"
+              subtitle={classData.baseline.evaluation_partition === "test" ? "Locked test accuracy (legacy policy)" : "Validation accuracy"}
               evidenceType="measured"
               icon={<CheckCircle2 className="h-4 w-4 text-accent-secondary" />}
             />
             <MetricCard
-              title="Baseline Test F1"
+              title="Baseline F1"
               value={classData.baseline.f1 !== null ? `${(classData.baseline.f1 * 100).toFixed(1)}%` : "N/A"}
               subtitle={`Harmonic mean (N=${classData.baseline.n_test || classData.n})`}
               evidenceType="measured"
@@ -571,33 +575,25 @@ export const AuditScreen: React.FC = () => {
                     <div>
                       <span className="text-[10px] text-txt-muted block">Accuracy</span>
                       <strong className="text-txt-primary">
-                        {classData.baseline.train?.accuracy !== undefined && classData.baseline.train?.accuracy !== null
-                          ? `${(classData.baseline.train.accuracy * 100).toFixed(1)}%`
-                          : classData.baseline.acc !== null ? `${(classData.baseline.acc * 100).toFixed(1)}%` : "N/A"}
+                        {fmtPct(classData.baseline.train?.acc)}
                       </strong>
                     </div>
                     <div>
                       <span className="text-[10px] text-txt-muted block">Macro F1</span>
                       <strong className="text-txt-primary">
-                        {classData.baseline.train?.macro_f1 !== undefined && classData.baseline.train?.macro_f1 !== null
-                          ? `${(classData.baseline.train.macro_f1 * 100).toFixed(1)}%`
-                          : classData.baseline.f1 !== null ? `${(classData.baseline.f1 * 100).toFixed(1)}%` : "N/A"}
+                        {fmtPct(classData.baseline.train?.f1)}
                       </strong>
                     </div>
                     <div>
                       <span className="text-[10px] text-txt-muted block">Recall (TPR)</span>
                       <strong className="text-txt-primary">
-                        {classData.baseline.train?.tpr !== undefined && classData.baseline.train?.tpr !== null
-                          ? `${(classData.baseline.train.tpr * 100).toFixed(1)}%`
-                          : classData.baseline.tpr !== null ? `${(classData.baseline.tpr * 100).toFixed(1)}%` : "N/A"}
+                        {fmtPct(classData.baseline.train?.tpr)}
                       </strong>
                     </div>
                     <div>
                       <span className="text-[10px] text-txt-muted block">ROC-AUC</span>
                       <strong className="text-txt-primary">
-                        {classData.baseline.train?.roc_auc !== undefined && classData.baseline.train?.roc_auc !== null
-                          ? classData.baseline.train.roc_auc.toFixed(3)
-                          : "N/A"}
+                        {fmtRoc(classData.baseline.train?.roc_auc)}
                       </strong>
                     </div>
                   </div>
@@ -616,33 +612,25 @@ export const AuditScreen: React.FC = () => {
                     <div>
                       <span className="text-[10px] text-txt-muted block">Accuracy</span>
                       <strong className="text-txt-primary">
-                        {classData.baseline.val?.accuracy !== undefined && classData.baseline.val?.accuracy !== null
-                          ? `${(classData.baseline.val.accuracy * 100).toFixed(1)}%`
-                          : "N/A"}
+                        {fmtPct(classData.baseline.val?.acc)}
                       </strong>
                     </div>
                     <div>
                       <span className="text-[10px] text-txt-muted block">Macro F1</span>
                       <strong className="text-txt-primary">
-                        {classData.baseline.val?.macro_f1 !== undefined && classData.baseline.val?.macro_f1 !== null
-                          ? `${(classData.baseline.val.macro_f1 * 100).toFixed(1)}%`
-                          : "N/A"}
+                        {fmtPct(classData.baseline.val?.f1)}
                       </strong>
                     </div>
                     <div>
                       <span className="text-[10px] text-txt-muted block">Recall (TPR)</span>
                       <strong className="text-txt-primary">
-                        {classData.baseline.val?.tpr !== undefined && classData.baseline.val?.tpr !== null
-                          ? `${(classData.baseline.val.tpr * 100).toFixed(1)}%`
-                          : "N/A"}
+                        {fmtPct(classData.baseline.val?.tpr)}
                       </strong>
                     </div>
                     <div>
                       <span className="text-[10px] text-txt-muted block">ROC-AUC</span>
                       <strong className="text-txt-primary">
-                        {classData.baseline.val?.roc_auc !== undefined && classData.baseline.val?.roc_auc !== null
-                          ? classData.baseline.val.roc_auc.toFixed(3)
-                          : "N/A"}
+                        {fmtRoc(classData.baseline.val?.roc_auc)}
                       </strong>
                     </div>
                   </div>
@@ -662,25 +650,19 @@ export const AuditScreen: React.FC = () => {
                       <div>
                         <span className="text-[10px] text-txt-muted block">Accuracy</span>
                         <strong className="text-txt-primary">
-                          {classData.baseline.test?.accuracy !== undefined && classData.baseline.test?.accuracy !== null
-                            ? `${(classData.baseline.test.accuracy * 100).toFixed(1)}%`
-                            : classData.baseline.acc !== null ? `${(classData.baseline.acc * 100).toFixed(1)}%` : "N/A"}
+                          {fmtPct(classData.baseline.test?.acc)}
                         </strong>
                       </div>
                       <div>
                         <span className="text-[10px] text-txt-muted block">Macro F1</span>
                         <strong className="text-status-success">
-                          {classData.baseline.test?.macro_f1 !== undefined && classData.baseline.test?.macro_f1 !== null
-                            ? `${(classData.baseline.test.macro_f1 * 100).toFixed(1)}%`
-                            : classData.baseline.f1 !== null ? `${(classData.baseline.f1 * 100).toFixed(1)}%` : "N/A"}
+                          {fmtPct(classData.baseline.test?.f1)}
                         </strong>
                       </div>
                       <div>
                         <span className="text-[10px] text-txt-muted block">Recall (TPR)</span>
                         <strong className="text-txt-primary">
-                          {classData.baseline.test?.tpr !== undefined && classData.baseline.test?.tpr !== null
-                            ? `${(classData.baseline.test.tpr * 100).toFixed(1)}%`
-                            : classData.baseline.tpr !== null ? `${(classData.baseline.tpr * 100).toFixed(1)}%` : "N/A"}
+                          {fmtPct(classData.baseline.test?.tpr)}
                         </strong>
                       </div>
                       <div>
@@ -1141,7 +1123,7 @@ export const AuditScreen: React.FC = () => {
                 {classData.ggi.f1_grouped !== null ? `${(classData.ggi.f1_grouped * 100).toFixed(1)}%` : "N/A"}
               </p>
               <span className="text-[11px] text-txt-muted leading-relaxed block">
-                Evaluation on held-out attack tool variants or recording capture blocks.
+                {classData.ggi.grouping === "provenance" ? "Evaluation on held-out capture groups (provenance column)." : "Evaluation on held-out clusters of the attack class: a proxy for variants, not true capture provenance."}
               </span>
             </Card>
 
@@ -1153,7 +1135,7 @@ export const AuditScreen: React.FC = () => {
                 {classData.ggi.gap !== null ? classData.ggi.gap.toFixed(3) : "N/A"}
               </p>
               <span className="text-[11px] text-txt-muted leading-relaxed block">
-                Performance drop: max(0, F1_random - F1_grouped).
+                Gap = F1 random − F1 grouped. Negative means no loss on unseen groups.
               </span>
             </Card>
           </div>
@@ -1170,19 +1152,20 @@ export const AuditScreen: React.FC = () => {
                   <p className="font-semibold text-txt-primary">Interpretation & Scientific Benchmark Meaning</p>
                   <p className="text-txt-muted leading-relaxed">
                     {classData.ggi.gap === null || classData.ggi.gap === undefined
-                      ? "GGI is N/A for this class because single attack tool variants cannot be partitioned into disjoint subtypes."
-                      : classData.ggi.gap <= 0.05
-                      ? "Robust Generalization (GGI <= 0.05): Model maintains consistent predictive performance across unseen tool variants."
-                      : classData.ggi.gap <= 0.20
-                      ? "Moderate Generalization Gap (0.05 < GGI < 0.20): Model exhibits minor sensitivity to attack variation."
-                      : "Severe Generalization Collapse (GGI >= 0.20): Model relies heavily on specific testbed capture artifacts and fails on novel subtypes."}
+                      ? `Not evaluated: ${classData.na_reasons?.["ggi.gap"] ?? classData.na_reasons?.["ggi.f1_grouped"] ?? "no grouping was available for this class."}`
+                      : classData.ggi.gap < 0.1
+                      ? "Gap below the 0.10 triage level: no strong evidence that performance depends on group membership."
+                      : "Gap at or above the 0.10 triage level: performance falls on groups the model did not see. Inspect which groups drive the drop."}
+                    {classData.ggi.grouping !== "provenance" && classData.ggi.gap != null
+                      ? " Groups here are clusters of the attack class, so this reflects internal variation, not generalisation across capture environments."
+                      : ""}
                   </p>
                 </div>
               </div>
 
               <div className="flex justify-between items-center text-xs text-txt-muted font-mono pt-1">
                 <span>Evidence Provenance: [measured]</span>
-                <span>Grouping Strategy: {classData.ggi.grouping || "Subtype cluster partition"}</span>
+                <span>Grouping: {classData.ggi.grouping === "provenance" ? "capture provenance" : "attack-class clusters (proxy)"}{classData.ggi.n_groups ? ` · ${classData.ggi.n_groups} groups` : ""}</span>
               </div>
             </CardContent>
           </Card>

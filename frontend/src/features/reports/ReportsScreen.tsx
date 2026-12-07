@@ -60,7 +60,7 @@ export const ReportsScreen: React.FC = () => {
     setRebenchmarkLoading(true);
     setErrorMsg(null);
     try {
-      const res = await api.rebenchmark(activeRunId, selectedClass || "PortScan");
+      const res = await api.rebenchmark(activeRunId, selectedClass || latestRunResult?.classes?.[0]?.class);
       setRebenchmarkResult(res);
     } catch (err: any) {
       // If no views applied, rebenchmark may fail or return error
@@ -106,7 +106,7 @@ export const ReportsScreen: React.FC = () => {
     );
   }
 
-  const activeCls = selectedClass || latestRunResult.classes[0]?.class || "PortScan";
+  const activeCls = selectedClass || latestRunResult.classes[0]?.class;
   const classData = latestRunResult.classes.find((c: any) => c.class === activeCls) || latestRunResult.classes[0];
 
   return (
@@ -119,7 +119,7 @@ export const ReportsScreen: React.FC = () => {
               <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-accent-primary/10 border border-accent-primary/30 text-accent-secondary uppercase font-bold">
                 Stage 05 · Verify & Report
               </span>
-              <span className="text-xs text-txt-muted">Locked Evaluation & Offline Audit Certificate</span>
+              <span className="text-xs text-txt-muted">Validation comparison and offline audit report</span>
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-txt-primary mt-1">
               Verification & Offline Reporting
@@ -170,7 +170,7 @@ export const ReportsScreen: React.FC = () => {
           <div className="p-4 rounded-xl border border-border bg-bg-card">
             <h3 className="text-base font-bold text-txt-primary">Verify the Impact</h3>
             <p className="text-xs text-txt-muted mt-1 leading-relaxed">
-              SmellScope compares training views under the same locked evaluation conditions. Performance changes indicate differences under the tested conditions, not automatic causal proof.
+              SmellScope compares the original and corrected training data on the same validation rows. Performance changes indicate differences under the tested conditions, not causal proof. The locked test set is scored only by the final evaluation in the Verification workspace.
             </p>
           </div>
 
@@ -398,7 +398,7 @@ export const ReportsScreen: React.FC = () => {
                   </div>
                   <div className="flex items-center justify-between text-xs text-emerald-200/80 font-mono">
                     <span>Report ID: {generatedReport.report_id}</span>
-                    <span>Path: {generatedReport.file_path}</span>
+
                   </div>
                   <a
                     href={generatedReport.download_url}
