@@ -2,13 +2,11 @@ import {
   AuditLogEntry,
   AuditStartResponse,
   AuditStatus,
-  CorrelationHeatmap,
   DatasetItem,
   DatasetMetadata,
   DatasetPreview,
   DatasetProfile,
   DatasetValidateResponse,
-  FeatureImportanceHeatmap,
   FragilityGridResponse,
   HealthResponse,
   ModelCompatibilityResponse,
@@ -17,7 +15,6 @@ import {
   RemediationPreview,
   ReportGenerateResponse,
   RunResult,
-  SmellMatrixHeatmap,
   ViewsResponse,
 } from "@/types/api";
 
@@ -126,10 +123,6 @@ export const api = {
   getClassDiagnostics: (runId: string, classId: string) =>
     request<any>(`/audits/${runId}/classes/${classId}/diagnostics`),
   getAuditLogs: (runId: string) => request<AuditLogEntry[]>(`/audits/${runId}/logs`),
-  getSmellMatrixHeatmap: (runId: string) => request<SmellMatrixHeatmap>(`/audits/${runId}/heatmaps/smell-matrix`),
-  getFeatureImportanceHeatmap: (runId: string) => request<FeatureImportanceHeatmap>(`/audits/${runId}/heatmaps/feature-importance`),
-  getCorrelationHeatmap: (runId: string, maxFeatures = 12) =>
-    request<CorrelationHeatmap>(`/audits/${runId}/heatmaps/correlations?max_features=${maxFeatures}`),
   getFragilityGrid: (runId: string, cls: string, features: [string, string]) =>
     request<FragilityGridResponse>(`/audits/${runId}/fragility-grid`, {
       method: "POST",

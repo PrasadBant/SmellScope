@@ -137,30 +137,6 @@ export interface AuditLogEntry {
   details: Record<string, any>;
 }
 
-export interface SmellMatrixHeatmap {
-  run_id: string;
-  classes: string[];
-  metrics: string[];
-  thresholds: Record<string, number>;
-  matrix: (number | null)[][];
-  is_single_class: boolean;
-  message?: string;
-}
-
-export interface FeatureImportanceHeatmap {
-  run_id: string;
-  classes: string[];
-  features: string[];
-  matrix: number[][];
-  message?: string;
-}
-
-export interface CorrelationHeatmap {
-  run_id: string;
-  features: string[];
-  matrix: number[][];
-}
-
 export interface AuditStartResponse {
   run_id: string;
   status: string;

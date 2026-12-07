@@ -6,7 +6,6 @@ Covers:
 - Authoritative DatasetProfile & CapabilityMatrix with all 26 dimensions.
 - Truly dynamic recommendations: no hardcoded feature names, no phantom recommendations for clean data.
 - Execution logging and traceability.
-- Scientific heatmaps endpoints.
 """
 
 from __future__ import annotations
@@ -121,8 +120,8 @@ def test_dataset_validate_endpoint_single_class():
     assert len(datasets) > 0
 
 
-def test_audit_logs_and_heatmaps_api():
-    """Verify structured audit logs and heatmap matrix endpoints."""
+def test_audit_logs_api():
+    """Verify structured audit logs."""
     # Run audit on cic2017_sample_planted
     start_resp = client.post(
         "/api/v1/audits",
@@ -145,25 +144,3 @@ def test_audit_logs_and_heatmaps_api():
     assert len(logs) >= 3
     assert any(l["stage"] == "INGESTION" for l in logs)
     assert any(l["stage"] == "SPLIT" for l in logs)
-
-    # 2. Smell Matrix Heatmap endpoint
-    smell_resp = client.get(f"/api/v1/audits/{run_id}/heatmaps/smell-matrix")
-    assert smell_resp.status_code == 200
-    smell_data = smell_resp.json()
-    assert "metrics" in smell_data
-    assert "matrix" in smell_data
-    assert "PortScan" in smell_data["classes"]
-
-    # 3. Feature Importance Heatmap endpoint
-    feat_resp = client.get(f"/api/v1/audits/{run_id}/heatmaps/feature-importance")
-    assert feat_resp.status_code == 200
-    feat_data = feat_resp.json()
-    assert "features" in feat_data
-    assert "matrix" in feat_data
-
-    # 4. Correlation Heatmap endpoint
-    corr_resp = client.get(f"/api/v1/audits/{run_id}/heatmaps/correlations")
-    assert corr_resp.status_code == 200
-    corr_data = corr_resp.json()
-    assert "features" in corr_data
-    assert "matrix" in corr_data
