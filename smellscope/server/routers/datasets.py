@@ -28,6 +28,13 @@ from smellscope.server.schemas.models import (
 
 router = APIRouter(prefix="/datasets", tags=["Dataset Ingestion"])
 
+# Upper bound for a single upload. Override with SMELLSCOPE_MAX_UPLOAD_MB (default 1024 MB).
+def _max_upload_bytes() -> int:
+    try:
+        return int(float(os.environ.get("SMELLSCOPE_MAX_UPLOAD_MB", "1024")) * 1024 * 1024)
+    except ValueError:
+        return 1024 * 1024 * 1024
+
 
 def _sanitize_filename(name: str) -> str:
     """Sanitize filename to prevent path traversal and shell injection."""
@@ -68,11 +75,26 @@ async def upload_dataset(
     hasher = hashlib.sha256()
     size_bytes = 0
 
+    max_bytes = _max_upload_bytes()
+    too_large = False
     with open(dest_path, "wb") as f_out:
         while chunk := await file.read(65536):
             size_bytes += len(chunk)
+            if size_bytes > max_bytes:
+                too_large = True
+                break
             hasher.update(chunk)
             f_out.write(chunk)
+
+    if too_large:
+        dest_path.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=413,
+            detail=f"File exceeds the maximum upload size of {max_bytes // (1024 * 1024)} MB.",
+        )
+    if size_bytes == 0:
+        dest_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
 
     file_sha = hasher.hexdigest()
 

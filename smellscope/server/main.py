@@ -92,8 +92,10 @@ def spa_fallback(full_path: str):
     if full_path.startswith("api/") or full_path.startswith("docs") or full_path.startswith("openapi.json"):
         raise HTTPException(status_code=404, detail="Not Found")
 
-    target_file = frontend_dist / full_path
-    if full_path and target_file.is_file():
+    dist_root = frontend_dist.resolve()
+    target_file = (frontend_dist / full_path).resolve()
+    # Only serve files that really live inside the built frontend (blocks ../ traversal).
+    if full_path and target_file.is_relative_to(dist_root) and target_file.is_file():
         return FileResponse(target_file)
 
     if frontend_dist.exists() and (frontend_dist / "index.html").exists():

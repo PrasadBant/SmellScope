@@ -7,10 +7,28 @@ cryptographic verification fingerprints, and explicit scientific limitations.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import html
 import json
 import os
 from pathlib import Path
+import re
 from typing import Any, Dict, List, Optional
+
+
+def _escape_deep(value: Any) -> Any:
+    """HTML-escape every string inside a nested structure. Dataset-supplied text (file names, class
+    names, feature names, labels) is untrusted and must never reach the report as markup."""
+    if isinstance(value, str):
+        return html.escape(value, quote=True)
+    if isinstance(value, dict):
+        return {k: _escape_deep(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_escape_deep(v) for v in value]
+    return value
+
+
+def _safe_filename_part(value: str) -> str:
+    return re.sub(r"[^\w.-]", "_", os.path.basename(str(value))) or "audit_run"
 
 
 def generate_offline_html_report(
@@ -34,6 +52,13 @@ def generate_offline_html_report(
     Returns:
         Absolute path to the generated HTML report file.
     """
+    raw_run_id = run_result.get("run_id", "audit_run")
+    file_run_id = _safe_filename_part(raw_run_id)
+    run_result = _escape_deep(run_result)
+    rebenchmark_result = _escape_deep(rebenchmark_result)
+    change_log = _escape_deep(change_log)
+    dataset_scores = _escape_deep(dataset_scores)
+    recommendations = _escape_deep(recommendations)
     run_id = run_result.get("run_id", "audit_run")
     created_at = run_result.get("created_at", datetime.now(timezone.utc).isoformat())
     dataset_meta = run_result.get("dataset", {})
@@ -45,7 +70,7 @@ def generate_offline_html_report(
     reports_dir = Path(os.environ.get("SMELLSCOPE_HOME", "./reports"))
     if not output_path:
         reports_dir.mkdir(parents=True, exist_ok=True)
-        out_file = reports_dir / f"{run_id}.html"
+        out_file = reports_dir / f"{file_run_id}.html"
     else:
         out_file = Path(output_path)
         out_file.parent.mkdir(parents=True, exist_ok=True)
