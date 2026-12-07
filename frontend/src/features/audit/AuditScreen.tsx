@@ -49,10 +49,28 @@ export const AuditScreen: React.FC = () => {
 
   const [currentStep, setCurrentStep] = useState<AuditSubStep>("4_HEURISTICS");
   const [auditRunning, setAuditRunning] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const pollRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+  const runIdRef = React.useRef<string | null>(null);
+  const [cancelledNotice, setCancelledNotice] = useState<string | null>(null);
+
+  // Stop polling if the screen unmounts mid-run (the backend job continues; history shows its state).
+  useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
+
+  const handleCancelAudit = async () => {
+    if (!runIdRef.current) return;
+    setCancelling(true);
+    try {
+      await api.cancelAudit(runIdRef.current);
+    } catch (e: any) {
+      setErrorMsg(e.message || "Could not cancel the audit");
+      setCancelling(false);
+    }
+  };
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [logStageFilter, setLogStageFilter] = useState<string>("ALL");
   const [auditProgress, setAuditProgress] = useState<{
-    status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "SKIPPED";
+    status: "PENDING" | "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED" | "SKIPPED";
     step: number;
     total: number;
     percent: number;
@@ -95,6 +113,8 @@ export const AuditScreen: React.FC = () => {
   const handleLaunchAudit = async () => {
     if (!activeDatasetId) return;
     setAuditRunning(true);
+    setCancelling(false);
+    setCancelledNotice(null);
     setErrorMsg(null);
     setAuditProgress({
       status: "RUNNING",
@@ -113,9 +133,11 @@ export const AuditScreen: React.FC = () => {
       });
 
       const runId = startRes.run_id;
+      runIdRef.current = runId;
       setActiveRunId(runId);
 
       // Poll audit status until completion
+      if (pollRef.current) clearInterval(pollRef.current);
       const pollInterval = setInterval(async () => {
         try {
           const st = await api.getAuditStatus(runId);
@@ -137,6 +159,11 @@ export const AuditScreen: React.FC = () => {
             clearInterval(pollInterval);
             setAuditRunning(false);
             setErrorMsg(st.error_message || "Audit execution failed");
+          } else if (st.status === "CANCELLED") {
+            clearInterval(pollInterval);
+            setAuditRunning(false);
+            setCancelling(false);
+            setCancelledNotice("Audit cancelled. No results were produced for this run; run it again to get a result.");
           }
         } catch (pollErr: any) {
           clearInterval(pollInterval);
@@ -144,6 +171,7 @@ export const AuditScreen: React.FC = () => {
           setErrorMsg(pollErr.message);
         }
       }, 700);
+      pollRef.current = pollInterval;
     } catch (err: any) {
       setAuditRunning(false);
       setErrorMsg(err.message || "Failed to start audit");
@@ -272,6 +300,11 @@ export const AuditScreen: React.FC = () => {
             </Button>
           </div>
 
+          {cancelledNotice && (
+            <div role="status" data-testid="audit-cancelled" className="rounded-lg border border-status-warning/40 bg-status-warning/10 p-3 text-xs text-txt-primary">
+              {cancelledNotice}
+            </div>
+          )}
           {auditRunning && (
             <div className="rounded-lg bg-bg-card p-4 border border-border space-y-2.5">
               <div className="flex items-center justify-between text-xs font-mono">
@@ -283,7 +316,12 @@ export const AuditScreen: React.FC = () => {
                     Class: {auditProgress.currentClass}
                   </span>
                 </div>
-                <span className="text-accent-secondary font-bold font-mono">{auditProgress.percent}%</span>
+                <div className="flex items-center gap-3">
+                  <span className="text-accent-secondary font-bold font-mono">{auditProgress.percent}%</span>
+                  <Button variant="secondary" size="sm" data-testid="cancel-audit" disabled={cancelling} onClick={handleCancelAudit}>
+                    {cancelling ? "Cancelling…" : "Cancel"}
+                  </Button>
+                </div>
               </div>
               <div className="w-full bg-bg-elevated rounded-full h-2 overflow-hidden">
                 <div

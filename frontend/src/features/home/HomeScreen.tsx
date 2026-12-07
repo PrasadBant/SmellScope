@@ -49,11 +49,11 @@ export const HomeScreen: React.FC = () => {
         if (mounted) {
           setAudits(list);
           if (!activeRunId && list.length > 0) {
-            const completed = list.find((a) => a.status === "COMPLETED") || list[0];
-            setActiveRunId(completed.run_id);
+            const completed = list.find((a) => a.status === "COMPLETED");
+            if (completed) setActiveRunId(completed.run_id);
           }
         }
-        const targetRun = activeRunId || (list.length > 0 ? list[0].run_id : null);
+        const targetRun = activeRunId || list.find((a) => a.status === "COMPLETED")?.run_id || null;
         if (targetRun) {
           try {
             const res = await api.getAuditResults(targetRun);

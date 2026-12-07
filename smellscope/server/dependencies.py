@@ -223,7 +223,11 @@ class AuditJobManager:
         with self._lock:
             # An identical audit that is still queued or running is reused (double-click, retry).
             for existing in self._jobs.values():
-                if existing.request_key == request_key and existing.status in ("QUEUED", "RUNNING"):
+                if (
+                    existing.request_key == request_key
+                    and existing.status in ("QUEUED", "RUNNING")
+                    and not existing.cancel_event.is_set()  # a retry after Cancel must start fresh
+                ):
                     return existing.run_id
             self._jobs[run_id] = job
 

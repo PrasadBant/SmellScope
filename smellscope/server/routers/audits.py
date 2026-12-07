@@ -80,7 +80,9 @@ def cancel_audit(run_id: str) -> AuditStatusResponse:
     job = audit_job_manager.get_job(run_id)
     if not job:
         raise HTTPException(status_code=404, detail=f"Audit '{run_id}' not found.")
-    if job.status in ("COMPLETED", "FAILED", "CANCELLED"):
+    if job.status == "CANCELLED":
+        return get_audit_status(run_id)  # repeated cancel requests are idempotent
+    if job.status in ("COMPLETED", "FAILED"):
         raise HTTPException(status_code=409, detail=f"Audit '{run_id}' is already {job.status}.")
     audit_job_manager.cancel_job(run_id)
     return get_audit_status(run_id)
@@ -124,6 +126,12 @@ def get_audit_results(run_id: str) -> Dict[str, Any]:
         raise HTTPException(
             status_code=500,
             detail=f"Audit '{run_id}' failed: {job.error_message}",
+        )
+
+    if job.status == "CANCELLED" or job.result is None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Audit '{run_id}' was {job.status.lower()} and has no results. Re-run the audit to obtain them.",
         )
 
     return job.result

@@ -120,3 +120,25 @@ def test_cancelling_a_queued_job_never_runs_it(monkeypatch):
     time.sleep(0.5)
     assert ran == [a]
     assert mgr.get_job(b).status == "CANCELLED"
+
+
+def test_repeated_cancel_is_idempotent_and_results_are_unavailable():
+    run_id = client.post("/api/v1/audits", json={"dataset_id": "smellscope_nids_synthetic_test"}).json()["run_id"]
+    assert client.post(f"/api/v1/audits/{run_id}/cancel").status_code == 200
+    assert _wait(run_id)["status"] == "CANCELLED"
+    assert client.post(f"/api/v1/audits/{run_id}/cancel").status_code == 200
+    res = client.get(f"/api/v1/audits/{run_id}/results")
+    assert res.status_code >= 400, "a cancelled audit must never serve results"
+    listed = {a["run_id"]: a["status"] for a in client.get("/api/v1/audits").json()}
+    assert listed[run_id] == "CANCELLED"
+
+
+def test_retry_after_cancel_starts_a_new_run():
+    body = {"dataset_id": "smellscope_nids_synthetic_test", "classes": ["Bot", "Infiltration"], "seed": 5}
+    first = client.post("/api/v1/audits", json=body).json()["run_id"]
+    client.post(f"/api/v1/audits/{first}/cancel")
+    second = client.post("/api/v1/audits", json=body).json()["run_id"]
+    assert second != first, "retrying must not attach to the run that is being cancelled"
+    client.post(f"/api/v1/audits/{second}/cancel")
+    _wait(first)
+    _wait(second)

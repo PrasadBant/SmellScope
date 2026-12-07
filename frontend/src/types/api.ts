@@ -168,7 +168,7 @@ export interface AuditStartResponse {
 export interface AuditStatus {
   run_id: string;
   dataset_id: string;
-  status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED";
+  status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
   current_step: number;
   total_steps: number;
   current_class: string | null;

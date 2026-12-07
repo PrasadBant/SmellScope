@@ -159,11 +159,13 @@ export const AuditProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const hydrateActiveRun = async () => {
       try {
         let runIdToLoad = activeRunId;
+        let datasetIdOfRun: string | null = null;
         if (!runIdToLoad) {
           const list: AuditStatus[] = await api.listAudits();
-          const completed = list.find((a: AuditStatus) => a.status === "COMPLETED") || list[0];
+          const completed = list.find((a: AuditStatus) => a.status === "COMPLETED");
           if (completed) {
             runIdToLoad = completed.run_id;
+            datasetIdOfRun = completed.dataset_id;
           }
         }
         if (runIdToLoad && !latestRunResult) {
@@ -171,6 +173,8 @@ export const AuditProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (!cancelled) {
             setActiveRunId(runIdToLoad);
             setLatestRunResult(res);
+            // Keep the sidebar/context truthful: a restored run belongs to a known dataset.
+            if (datasetIdOfRun && !activeDatasetId) _setActiveDatasetId(datasetIdOfRun);
           }
         }
       } catch (err) {

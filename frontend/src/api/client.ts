@@ -120,6 +120,7 @@ export const api = {
       body: JSON.stringify(req),
     }),
   listAudits: () => request<AuditStatus[]>("/audits"),
+  cancelAudit: (runId: string) => request<AuditStatus>(`/audits/${runId}/cancel`, { method: "POST" }),
   getAuditStatus: (runId: string) => request<AuditStatus>(`/audits/${runId}`),
   getAuditResults: (runId: string) => request<RunResult>(`/audits/${runId}/results`),
   getClassDiagnostics: (runId: string, classId: string) =>
