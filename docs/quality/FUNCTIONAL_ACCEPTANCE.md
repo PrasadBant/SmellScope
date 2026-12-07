@@ -34,16 +34,20 @@ as such rather than assumed to work.
 | History | List, active marker, reopen run | Restores active run, opens Findings | E2E `reports.spec.ts` | Pass |
 | All routes | Click-through of non-destructive controls | No console or HTTP errors | Crawl | Pass |
 | Dataset | Preprocessing step controls | — | — | **Not covered** by a strict spec |
-| Overview | Cards and links | — | Crawl only | Pass (no strict assertions) |
+| Overview | Status rows and single next action | Derived from the backend (dataset, audit, findings, improvement, verification); next action opens the right workspace | E2E `workstation.spec.ts` (`next-action`) | Pass |
+| Shell | Narrow-screen navigation | Menu button opens an overlay drawer; Escape, overlay click and navigation close it; no horizontal scroll at 390 px; permanent sidebar at 1440 px | E2E `shell.spec.ts` | Pass |
+| All routes | Text contrast (WCAG AA 4.5:1; 3:1 large) | Computed colour vs composited background, every route and tab, both themes | E2E `accessibility.spec.ts` | Pass (hover, focus and modal states **not covered**) |
+| All routes | Accessible names and keyboard focus | Every visible button, link and input has a name; Tab reaches a control with a visible indicator | E2E `accessibility.spec.ts` | Pass (full tab-order audit **not covered**) |
+| Workflow | Seven scientific scenarios | See `VALIDATION.md` | `tests/workflows/test_scenarios.py` (real backend) | Pass |
 
-## Verified baseline (integrated run)
+## Verified baseline (final run)
 
 | Suite | Result |
 |---|---|
-| Backend pytest (`tests/`) | 213 passed |
-| Frontend Vitest | 59 passed |
+| Backend pytest (`tests/`) | 259 passed |
+| Frontend Vitest | 61 passed |
 | `tsc --noEmit`, production build | clean |
-| Playwright (isolated server, full suite) | 26 passed |
+| Playwright (isolated server, full suite, run three times) | 30 passed each time |
 
 Defects found by this integrated run and fixed in the same commit:
 

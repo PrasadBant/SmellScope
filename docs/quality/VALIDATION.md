@@ -4,11 +4,11 @@ Environment: Windows 11, Python 3.13, Node 24, Chromium via Playwright. All comm
 
 | Check | Command | Result |
 |---|---|---|
-| Backend, security, cancellation, scenarios | `python -m pytest tests` | 252 passed (before scenarios); scenarios `tests/workflows` 7 passed |
+| Backend, security, cancellation, scenarios | `python -m pytest tests` | 259 passed (includes the 7 scenario tests) |
 | Frontend types | `cd frontend && npx tsc --noEmit` | clean |
 | Frontend unit | `npx vitest run` | 61 passed |
 | Production build | `npm run build` | succeeds |
-| Browser E2E | `npx playwright test` | 30 passed (includes contrast scan on every route and tab in both themes, accessible names, keyboard focus, mobile drawer) |
+| Browser E2E | `npx playwright test` (run three times) | 30 passed each time (includes contrast scan on every route and tab in both themes, accessible names, keyboard focus, mobile drawer) |
 | Experiment E1 | `python experiments/e1_reproduction.py` | runs in ~8 s; output identical to the committed file; uses synthetic stand-ins |
 | Experiment E2 | `python experiments/e2_planted_shortcut.py` | ~52 s; planted-shortcut recovery 100%, false-positive rate 0% over 20 seeds |
 | Experiment E5 | `python experiments/e5_generalisation_gap.py` | ~3 s; output identical to the committed file |
