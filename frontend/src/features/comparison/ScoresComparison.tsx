@@ -83,7 +83,7 @@ export const ScoresComparison: React.FC<ScoresComparisonProps> = ({ scores }) =>
             <tr className="bg-amber-500/5">
               <td className="py-2 text-xs font-sans text-amber-300 font-semibold flex items-center gap-1">
                 <span>Shortcut & Leakage Risk</span>
-                <span className="text-[10px] text-amber-400/80 font-normal">(⚠️ Inverted: Lower = Safer)</span>
+                <span className="text-[10px] text-amber-400 font-normal">(⚠️ Inverted: Lower = Safer)</span>
               </td>
               <td className="py-2 text-right text-xs text-amber-400">
                 {scores.before?.dimensions?.shortcut_risk?.score?.toFixed(1) ?? "—"}

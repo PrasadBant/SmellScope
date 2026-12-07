@@ -101,7 +101,7 @@ export const AppShell: React.FC = () => {
         {/* Primary Navigation */}
         <nav aria-label="Workspaces" className="flex-1 space-y-1 overflow-y-auto px-2.5 py-4 scrollbar-thin">
           {!collapsed && (
-            <p className="px-2.5 py-1 text-[10px] font-bold tracking-widest text-txt-muted/80 uppercase">
+            <p className="px-2.5 py-1 text-[10px] font-bold tracking-widest text-txt-muted uppercase">
               WORKFLOW
             </p>
           )}

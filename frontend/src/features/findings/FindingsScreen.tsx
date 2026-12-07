@@ -211,7 +211,7 @@ export const FindingsScreen: React.FC = () => {
           <div className="p-5 rounded-xl border border-accent-primary/50 bg-accent-primary/5 flex flex-col justify-between space-y-4">
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <Wrench className="h-5 w-5 text-accent-primary" />
+                <Wrench className="h-5 w-5 text-accent-secondary" />
                 <h5 className="font-bold text-sm text-txt-primary">Improve My Dataset</h5>
                 <span className="text-accent-secondary text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-accent-primary/10 border border-accent-primary/30">
                   Recommended

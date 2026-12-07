@@ -40,7 +40,7 @@ export const BaselineStep: React.FC<BaselineStepProps> = ({ auditConfig, classDa
         value={classData.baseline.tpr !== null ? `${(classData.baseline.tpr * 100).toFixed(1)}%` : "N/A"}
         subtitle="True positive rate on attack"
         evidenceType="measured"
-        icon={<TrendingDown className="h-4 w-4 text-accent-primary" />}
+        icon={<TrendingDown className="h-4 w-4 text-accent-secondary" />}
       />
       <MetricCard
         title="Specificity (TNR)"
@@ -206,7 +206,7 @@ export const BaselineStep: React.FC<BaselineStepProps> = ({ auditConfig, classDa
                 <CardTitle className="text-sm font-bold text-txt-primary">
                   100% Accuracy — Verification Required
                 </CardTitle>
-                <CardDescription className="text-xs text-amber-300/80">
+                <CardDescription className="text-xs text-amber-300">
                   Rigorous scientific audit across 14 inspection areas to establish root cause.
                 </CardDescription>
               </div>
@@ -238,7 +238,7 @@ export const BaselineStep: React.FC<BaselineStepProps> = ({ auditConfig, classDa
               </p>
             </div>
             <div className="p-3 rounded-lg border border-accent-primary/30 bg-accent-primary/5">
-              <span className="text-[10px] text-accent-primary uppercase font-bold block mb-1">
+              <span className="text-[10px] text-accent-secondary uppercase font-bold block mb-1">
                 Actionable Recommendation
               </span>
               <p className="text-xs text-txt-primary leading-relaxed">

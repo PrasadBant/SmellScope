@@ -28,9 +28,13 @@ describe("design tokens: contrast (WCAG AA 4.5:1 for text)", () => {
       }
     });
 
+    it(`${theme}: white text on the primary fill (buttons, active tabs) is AA`, () => {
+      expect(contrastRatio("#FFFFFF", semanticHex("accent", "primary", theme))).toBeGreaterThanOrEqual(4.5);
+    });
+
     it(`${theme}: accent, status and evidence colours are readable as text on cards`, () => {
       const checks: [string, string][] = [
-        ["accent", "primary"], ["accent", "secondary"],
+        ["accent", "secondary"],
         ["status", "success"], ["status", "warning"], ["status", "block"],
         ["evidence", "published"], ["evidence", "synthetic"], ["evidence", "cached"],
         ["evidence", "measured"], ["evidence", "target"], ["evidence", "mock"],

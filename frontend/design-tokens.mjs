@@ -28,20 +28,20 @@ export const semantic = {
     disabled: ["#626C7C", "#94A3B8"],
   },
   accent: {
-    primary: ["#3B82F6", "#2563EB"],
-    secondary: ["#38BDF8", "#0369A1"],
+    primary: ["#2563EB", "#2563EB"], // white text on this fill is 5.2:1 (the former #3B82F6 gave 3.7:1)
+    secondary: ["#38BDF8", "#075985"],
     cyan: ["#38BDF8", "#0369A1"],
   },
   status: {
-    success: ["#22C55E", "#15803D"],
-    warning: ["#F59E0B", "#B45309"],
+    success: ["#22C55E", "#166534"],
+    warning: ["#F59E0B", "#92400E"],
     block: ["#EF4444", "#B91C1C"],
   },
   evidence: {
-    published: ["#38BDF8", "#0369A1"],
+    published: ["#38BDF8", "#075985"],
     synthetic: ["#A78BFA", "#6D28D9"],
-    cached: ["#FB923C", "#C2410C"],
-    measured: ["#22C55E", "#15803D"],
+    cached: ["#FB923C", "#9A3412"],
+    measured: ["#22C55E", "#166534"],
     target: ["#3B82F6", "#2563EB"],
     mock: ["#8993A3", "#5B6678"],
   },
@@ -53,7 +53,7 @@ export const PALETTE_HUES = ["red", "rose", "emerald", "amber", "cyan", "blue", 
 export const SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
 // Light theme: text shades (300/400) map to dark shades (800/700) so they stay AA-readable on white;
 // tints (950/900) map to pale shades.
-const LIGHT_SHADE = { 50: 950, 100: 900, 200: 800, 300: 800, 400: 700, 500: 600, 600: 500, 700: 400, 800: 300, 900: 100, 950: 50 };
+const LIGHT_SHADE = { 50: 950, 100: 900, 200: 800, 300: 800, 400: 800, 500: 600, 600: 500, 700: 400, 800: 300, 900: 100, 950: 50 };
 
 export function paletteHex(hue, shade, theme) {
   return colors[hue][theme === "dark" ? shade : LIGHT_SHADE[shade]];

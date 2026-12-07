@@ -36,7 +36,7 @@ export const ChangeDetails: React.FC<ChangeDetailsProps> = ({ rowDiff, featureDi
           <p className="font-semibold text-txt-primary">{t.name}</p>
           <p className="text-txt-muted">{t.action}</p>
           <p className="text-txt-muted"><span className="font-semibold">Why:</span> {t.reason}</p>
-          <p className="text-amber-300/80"><span className="font-semibold">Possible downside:</span> {t.negative_side_effect}</p>
+          <p className="text-amber-300"><span className="font-semibold">Possible downside:</span> {t.negative_side_effect}</p>
         </div>
       ))}
     </CardContent>

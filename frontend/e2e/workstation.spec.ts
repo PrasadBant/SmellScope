@@ -33,7 +33,7 @@ test.describe("SmellScope 2.1 Complete Guided Scientific Workflow E2E Verificati
     ).toBeVisible();
 
     // 2. Step 1: Upload Your Dataset (Stage 01: Dataset)
-    const startAuditBtn = page.getByRole("button", { name: /START YOUR FIRST AUDIT/i });
+    const startAuditBtn = page.getByTestId("next-action");
     await expect(startAuditBtn).toBeVisible();
     await startAuditBtn.click();
     await expect(page).toHaveURL(/.*\/dataset/);

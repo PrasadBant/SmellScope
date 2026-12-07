@@ -307,7 +307,7 @@ export const ImprovementScreen: React.FC = () => {
                 <div className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold", meta.color)}>
                   {meta.icon}
                   {meta.label}
-                  <span className="ml-1 opacity-70">({items.length})</span>
+                  <span className="ml-1">({items.length})</span>
                 </div>
 
                 {/* Recommendation Cards */}
@@ -331,6 +331,7 @@ export const ImprovementScreen: React.FC = () => {
                             <input
                               type="checkbox"
                               checked={isSelected}
+                              aria-label={`Select recommendation: ${rec.problem_name}`}
                               onChange={() => toggleSelect(rec.id)}
                               className="mt-0.5 h-4 w-4 rounded border-border bg-bg-elevated accent-accent-primary cursor-pointer"
                             />

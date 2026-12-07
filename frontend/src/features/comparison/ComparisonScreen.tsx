@@ -205,7 +205,7 @@ export const ComparisonScreen: React.FC = () => {
           <Button
             variant="outline"
             size="sm"
-            className="gap-1.5 text-xs text-accent-primary border-accent-primary/40 bg-accent-primary/10"
+            className="gap-1.5 text-xs text-accent-secondary border-accent-primary/40 bg-accent-primary/10"
             onClick={() => setShowSaveDialog(true)}
           >
             <Save className="h-3.5 w-3.5" />
