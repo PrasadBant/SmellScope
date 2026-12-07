@@ -346,13 +346,19 @@ export const ReportsScreen: React.FC = () => {
                 <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
                   <span className="text-[10px] text-txt-muted uppercase font-bold">Dataset Fingerprint</span>
                   <span className="text-xs font-mono text-txt-primary block truncate">
-                    {latestRunResult.dataset?.sha256?.substring(0, 16) || "SHA-256 Verified"}...
+                    {latestRunResult.dataset?.sha256 ? `${latestRunResult.dataset.sha256.substring(0, 16)}…` : "Not available"}
                   </span>
                 </div>
                 <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
                   <span className="text-[10px] text-txt-muted uppercase font-bold">Remediation Status</span>
                   <span className="text-xs font-semibold text-txt-primary block">
-                    {remediationSkipped ? "None (Original Baseline)" : "Applied & Verified"}
+                    {remediationSkipped
+                      ? "None (original baseline)"
+                      : rebenchmarkLoading
+                      ? "Verifying…"
+                      : rebenchmarkResult
+                      ? "Applied and re-benchmarked on the locked test set"
+                      : "Not verified (no re-benchmark result)"}
                   </span>
                 </div>
                 <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">

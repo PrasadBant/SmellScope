@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { useAuditContext } from "@/stores/AuditContext";
 import { api } from "@/api/client";
-import { DatasetItem, DatasetMetadata, DatasetPreview, DatasetValidateResponse } from "@/types/api";
+import { DatasetItem, DatasetMetadata, DatasetPreview, DatasetValidateResponse, DatasetProfile } from "@/types/api";
 
 type DatasetSubStep = "1_UPLOAD" | "2_VALIDATION" | "3_PREPROCESSING";
 
@@ -44,6 +44,8 @@ export const DatasetScreen: React.FC = () => {
   const [currentStep, setCurrentStep] = useState<DatasetSubStep>("1_UPLOAD");
   const [datasetsList, setDatasetsList] = useState<DatasetItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [profile, setProfile] = useState<DatasetProfile | null>(null);
+  const nonNumericCells = Object.values(profile?.infinite_value_summary.non_numeric_cells_by_col ?? {}).reduce((a, b) => a + b, 0);
   const [uploading, setUploading] = useState(false);
   const [validating, setValidating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -164,6 +166,10 @@ export const DatasetScreen: React.FC = () => {
         max_rows_per_class: maxRows,
       });
       setDatasetValidation(valRes);
+      setProfile(null);
+      if (valRes.valid) {
+        api.getDatasetProfile(id).then(setProfile).catch(() => setProfile(null));
+      }
       if (!valRes.valid) {
         setErrorCategory("PARAM_ERROR");
         setErrorMsg(
@@ -740,10 +746,20 @@ export const DatasetScreen: React.FC = () => {
                     <td className="p-3 font-semibold text-txt-primary">6. Data Types</td>
                     <td className="p-3 text-txt-muted">Numeric continuous or integer feature values</td>
                     <td className="p-3 text-center">
-                      <Badge variant="success">PASS</Badge>
+                      {!profile ? (
+                        <Badge variant="outline">NOT EVALUATED</Badge>
+                      ) : nonNumericCells === 0 ? (
+                        <Badge variant="success">PASS</Badge>
+                      ) : (
+                        <Badge variant="warning">WARN</Badge>
+                      )}
                     </td>
                     <td className="p-3 text-txt-secondary">
-                      All feature columns validated as numeric floating-point or integer types
+                      {!profile
+                        ? "Profile not available yet"
+                        : nonNumericCells === 0
+                        ? "All feature values parsed as numbers"
+                        : `${nonNumericCells.toLocaleString()} non-numeric cell(s) in ${Object.keys(profile.infinite_value_summary.non_numeric_cells_by_col ?? {}).length} column(s) were converted to missing`}
                     </td>
                   </tr>
 
@@ -752,16 +768,20 @@ export const DatasetScreen: React.FC = () => {
                     <td className="p-3 font-semibold text-txt-primary">7. Missing Values</td>
                     <td className="p-3 text-txt-muted">Absence of null / NaN values in evaluated cells</td>
                     <td className="p-3 text-center">
-                      {Object.keys(datasetPreview?.missing_value_counts || {}).length === 0 ? (
+                      {!profile ? (
+                        <Badge variant="outline">NOT EVALUATED</Badge>
+                      ) : profile.missing_value_summary.total_cells === 0 ? (
                         <Badge variant="success">PASS</Badge>
                       ) : (
                         <Badge variant="warning">WARN</Badge>
                       )}
                     </td>
                     <td className="p-3 text-txt-secondary">
-                      {Object.keys(datasetPreview?.missing_value_counts || {}).length === 0
+                      {!profile
+                        ? "Profile not available yet"
+                        : profile.missing_value_summary.total_cells === 0
                         ? "0 missing values detected"
-                        : `${Object.keys(datasetPreview?.missing_value_counts || {}).length} columns contain missing values (will be handled during preprocessing)`}
+                        : `${profile.missing_value_summary.total_cells.toLocaleString()} missing cell(s) in ${profile.missing_value_summary.affected_columns.length} column(s); imputed from training rows only during preprocessing`}
                     </td>
                   </tr>
 
@@ -770,14 +790,20 @@ export const DatasetScreen: React.FC = () => {
                     <td className="p-3 font-semibold text-txt-primary">8. Infinite Values</td>
                     <td className="p-3 text-txt-muted">Absence of +/- Inf values (e.g. division by zero flow rate)</td>
                     <td className="p-3 text-center">
-                      {datasetMetadata?.dropped_inf_nan === 0 ? (
+                      {!profile ? (
+                        <Badge variant="outline">NOT EVALUATED</Badge>
+                      ) : profile.infinite_value_summary.total_cells === 0 ? (
                         <Badge variant="success">PASS</Badge>
                       ) : (
                         <Badge variant="warning">WARN</Badge>
                       )}
                     </td>
                     <td className="p-3 text-txt-secondary">
-                      {datasetMetadata?.dropped_inf_nan || 0} infinite/NaN values handled and excluded safely
+                      {!profile
+                        ? "Profile not available yet"
+                        : profile.infinite_value_summary.total_cells === 0
+                        ? "0 infinite values detected"
+                        : `${profile.infinite_value_summary.total_cells.toLocaleString()} infinite cell(s) in ${profile.infinite_value_summary.affected_columns.length} column(s) were converted to missing; rows are kept`}
                     </td>
                   </tr>
 
@@ -880,11 +906,11 @@ export const DatasetScreen: React.FC = () => {
             </Card>
 
             <Card className="p-4 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-txt-muted tracking-wider">Excluded Rows</span>
+              <span className="text-[10px] uppercase font-bold text-txt-muted tracking-wider">Rows Without a Label</span>
               <p className="text-xl font-bold font-mono text-txt-muted">
                 {datasetMetadata?.dropped_inf_nan || 0}
               </p>
-              <span className="text-[11px] text-txt-muted">Dropped due to Inf / NaN</span>
+              <span className="text-[11px] text-txt-muted">Excluded (no class label)</span>
             </Card>
 
             <Card className="p-4 space-y-1">

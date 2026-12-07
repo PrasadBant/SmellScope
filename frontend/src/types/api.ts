@@ -106,6 +106,8 @@ export interface DatasetProfile {
     affected_columns: string[];
     affected_rows: number;
     columns_dict: Record<string, number>;
+    converted_to_missing?: boolean;
+    non_numeric_cells_by_col?: Record<string, number>;
   };
   duplicate_summary: {
     duplicate_count: number;
