@@ -130,6 +130,9 @@ def compute_sfi(
         n_jobs=-1,
     )
     rf.fit(X_train, y_train)
+    # Prediction does not depend on n_jobs, but each predict call with n_jobs=-1 pays a thread-pool
+    # start-up cost; the Monte Carlo null makes hundreds of small predict calls (measured: ~70% of SFI time).
+    rf.set_params(n_jobs=1)
 
     # Baseline test recall R(0)
     test_preds_baseline = rf.predict(X_test)
