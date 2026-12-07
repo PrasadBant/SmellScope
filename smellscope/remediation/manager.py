@@ -268,6 +268,11 @@ def _evaluate_quarantine_mask(
             return (df[col_target] > threshold) & (df[label_col].isin(target_classes))
         elif op == "eq":
             return (df[col_target] == threshold) & (df[label_col].isin(target_classes))
+        elif op == "in_bg_ports":
+            from smellscope.pipeline.config import load_config
+            bg_ports = set(load_config().get("heuristics", {}).get("bg_ports", []))
+            ports = pd.to_numeric(df[col_target], errors="coerce")
+            return ports.isin(bg_ports) & (df[label_col].isin(target_classes))
         else:
             return pd.Series(False, index=df.index)
 
@@ -281,6 +286,19 @@ def _evaluate_quarantine_mask(
                 details={"rule": rule_name},
             )
         return (df[port_col] > 49151) & (df[label_col].isin(target_classes))
+
+    elif rule_name == "quarantine_background_ports":
+        port_col = ds.get("column_roles", {}).get("dst_port")
+        if not port_col or port_col not in df.columns:
+            raise SmellScopeError(
+                code=E_RULE_UNAVAILABLE,
+                message=f"Rule '{rule_name}' requires destination port column, but none found.",
+                details={"rule": rule_name},
+            )
+        from smellscope.pipeline.config import load_config
+        bg_ports = set(load_config().get("heuristics", {}).get("bg_ports", []))
+        ports = pd.to_numeric(df[port_col], errors="coerce")
+        return ports.isin(bg_ports) & (df[label_col].isin(target_classes))
 
     elif rule_name == "quarantine_zero_window":
         win_col = None
@@ -672,24 +690,36 @@ def rebenchmark(
     cfg: Optional[Dict[str, Any]] = None,
     target_class: Optional[str] = None,
     run_id: Optional[str] = None,
+    eval_partition: str = "validation",
 ) -> Dict[str, Any]:
-    """Re-benchmark model on locked test set before and after remediation.
+    """Re-benchmark the model before and after remediation on ONE shared evaluation partition.
 
-    Evaluates both original and remediated training states on the EXACT same locked test set.
+    ``eval_partition="validation"`` (default) is the development comparison: it never reads the
+    locked test rows. ``"test"`` is reserved for the final evaluation protocol
+    (``smellscope.evaluation.final``); call it only through that service so every exposure of the
+    locked test is recorded. Both models are always scored on exactly the same rows.
     """
+    if eval_partition not in ("validation", "test"):
+        raise ValueError(f"eval_partition must be 'validation' or 'test', got {eval_partition!r}")
     cfg = cfg or {}
     df = ds["df"]
     label_col = ds["label_col"]
     benign_label = ds["benign_label"]
     seed = split.get("seed", 42)
 
-    # Test set rows
-    test_ids = set(split["test_ids"])
-    test_df = df[df["__row_id"].isin(test_ids)].copy()
-
+    # Evaluation rows: validation for development comparisons, the locked test only for final evaluation.
     val_ids = set(split.get("val_ids", []))
-    orig_val_df = df[df["__row_id"].isin(val_ids)].copy() if val_ids else None
-    rem_val_df = df[df["__row_id"].isin(val_ids)].copy() if val_ids else None
+    if eval_partition == "test":
+        eval_ids = set(split["test_ids"])
+        orig_val_df = df[df["__row_id"].isin(val_ids)].copy() if val_ids else None
+        rem_val_df = df[df["__row_id"].isin(val_ids)].copy() if val_ids else None
+    else:
+        if not val_ids:
+            raise ValueError("a validation partition is required for development re-benchmarking")
+        eval_ids = val_ids
+        orig_val_df = None  # validation IS the evaluation set here
+        rem_val_df = None
+    test_df = df[df["__row_id"].isin(eval_ids)].copy()
 
     # Original train rows & features
     orig_train_ids = set(original_view["_included_row_ids"])
@@ -807,19 +837,20 @@ def rebenchmark(
         "fnr": _calc_delta(eval_before.get("fnr"), eval_after.get("fnr")),
     }
 
-    # Verify (not assume) that both evaluations used exactly the locked test rows.
-    locked_test = sorted(int(i) for i in split["test_ids"])
+    # Verify (not assume) that both evaluations used exactly the intended evaluation rows.
+    expected_ids = sorted(int(i) for i in eval_ids)
     before_test = sorted(int(i) for i in test_df["__row_id"])
     after_test = sorted(int(i) for i in rem_test_df["__row_id"])
-    same_test_ids = (before_test == after_test == locked_test)
-    test_fingerprint = hashlib.sha256(",".join(map(str, locked_test)).encode("utf-8")).hexdigest()
+    same_test_ids = (before_test == after_test == expected_ids)
+    test_fingerprint = hashlib.sha256(",".join(map(str, expected_ids)).encode("utf-8")).hexdigest()
 
     result: Dict[str, Any] = {
         "before": eval_before,
         "after": eval_after,
         "delta": delta,
         "same_test_ids": same_test_ids,
-        "test_fingerprint": test_fingerprint,
+        "evaluation_partition": eval_partition,
+        "test_fingerprint": test_fingerprint,  # fingerprint of the evaluation rows actually used
         "split_hash": split["split_hash"],
         "train_sizes": {
             "before": len(orig_train_df),
@@ -1272,6 +1303,7 @@ def get_dataset_comparison(
     original_audit: Optional[Dict[str, Any]] = None,
     reaudit: Optional[Dict[str, Any]] = None,
     run_id: Optional[str] = None,
+    eval_partition: str = "validation",
 ) -> Dict[str, Any]:
     """Compute comprehensive Original vs Corrected dataset comparison covering:
     - Data Quality Comparison (rows, cols, missing, infinite, duplicates, class distribution)
@@ -1342,6 +1374,7 @@ def get_dataset_comparison(
         cfg=cfg,
         target_class=target_class,
         run_id=run_id,
+        eval_partition=eval_partition,
     )
 
     # Comprehensive before vs after 4-dimension dataset assessment
@@ -1516,6 +1549,12 @@ def get_dataset_comparison(
         else:
             worsened.append(f"{label} ({d:+.1f})")
 
+    # The comparison is on the validation partition during development; only the explicit final
+    # evaluation scores the locked test. The wording must say which one was measured.
+    eval_part = ml_rebenchmark.get("evaluation_partition") or ml_rebenchmark.get("before", {}).get("evaluation_partition")
+    part_label = "Locked-test" if eval_part == "test" else "Validation"
+    part_phrase = "locked test" if eval_part == "test" else "validation"
+
     modified_anything = bool(applied_transformations)
     if same_view or not modified_anything:
         verdict_type = "NO_CHANGE"
@@ -1531,7 +1570,7 @@ def get_dataset_comparison(
             verdict_type = "NO_MEASURABLE_CHANGE"
         parts = []
         if acc_before is not None and acc_after is not None:
-            parts.append(f"Locked-test accuracy {acc_before:.1%} -> {acc_after:.1%} ({acc_after - acc_before:+.1%})")
+            parts.append(f"{part_label} accuracy {acc_before:.1%} -> {acc_after:.1%} ({acc_after - acc_before:+.1%})")
         if f1_before is not None and f1_after is not None:
             parts.append(f"macro F1 {f1_before:.3f} -> {f1_after:.3f}")
         parts.append("improved: " + (", ".join(improved) or "none"))
@@ -1544,7 +1583,7 @@ def get_dataset_comparison(
     for tag, a_ in (("original", acc_before), ("corrected", acc_after)):
         if a_ is not None and a_ >= 0.999:
             notes.append(
-                f"The {tag} model reaches ~100% locked-test accuracy; this warrants investigation (leakage, "
+                f"The {tag} model reaches ~100% {part_phrase} accuracy; this warrants investigation (leakage, "
                 "duplicate or trivially separable classes) rather than being treated as evidence of quality."
             )
     if acc_before is not None and acc_after is not None and acc_after < acc_before - 0.01:
@@ -1562,9 +1601,9 @@ def get_dataset_comparison(
         "problems_corrected": [t["problem"] for t in applied_transformations],
         "problems_remaining": [
             "Issues not covered by the selected repairs may remain in the corrected view; review the re-audit findings.",
-            "The locked test partition is deliberately untouched, so test-side artifacts (if any) are not removed.",
+            ("The locked test partition is deliberately untouched, so test-side artifacts (if any) are not removed." if eval_part == "test" else "The locked test partition was not read for this comparison; it is scored only by the final evaluation."),
         ] + notes,
-        "what_this_proves": "Shows measured differences between the original and corrected training views evaluated on the same locked test rows.",
+        "what_this_proves": "Shows measured differences between the original and corrected training views evaluated on the same " + part_phrase + " rows.",
         "what_this_does_not_prove": "Does not prove the corrected dataset is better in general, nor generalisation to unseen traffic or attacks; results come from one split and one seed.",
     }
 
@@ -1582,10 +1621,14 @@ def get_dataset_comparison(
         "ml_benchmark": ml_rebenchmark,
         "test_integrity": {
             "same_test_ids": bool(ml_rebenchmark.get("same_test_ids")),
-            "test_sample_count": len(split.get("test_ids", [])),
+            "evaluation_partition": eval_partition,
+            "test_sample_count": len(split.get("val_ids" if eval_partition == "validation" else "test_ids", [])),
             "test_fingerprint": ml_rebenchmark.get("test_fingerprint"),
             "split_hash": split.get("split_hash"),
-            "status": "LOCKED_TEST_VERIFIED" if ml_rebenchmark.get("same_test_ids") else "TEST_SET_MISMATCH",
+            "status": (
+                ("LOCKED_TEST_VERIFIED" if eval_partition == "test" else "VALIDATION_VERIFIED")
+                if ml_rebenchmark.get("same_test_ids") else "TEST_SET_MISMATCH"
+            ),
         },
         "reaudit": {
             "performed": reaudit is not None,

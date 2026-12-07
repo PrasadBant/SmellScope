@@ -19,6 +19,25 @@ from smellscope.core.errors import (
 )
 
 
+_CSV_ENCODINGS = ("utf-8", "cp1252", "latin-1")
+
+
+def read_csv_resilient(path: Any, **kwargs: Any) -> tuple[pd.DataFrame, str]:
+    """Read a CSV, trying UTF-8 first and then the legacy encodings real NIDS exports use.
+
+    Public benchmarks such as CIC-IDS-2017 are frequently not UTF-8. The encoding that worked is
+    returned so it can be recorded in the dataset's provenance instead of being applied silently.
+    """
+    last_error: Exception | None = None
+    for encoding in _CSV_ENCODINGS:
+        try:
+            return pd.read_csv(path, encoding=encoding, **kwargs), encoding
+        except UnicodeDecodeError as exc:
+            last_error = exc
+    assert last_error is not None  # latin-1 decodes any byte sequence, so this is unreachable
+    raise last_error
+
+
 def _infer_schema_id(columns: list[str]) -> str:
     """Infer dataset schema identifier based on recognized column patterns."""
     col_set = {c.strip().lower() for c in columns}
@@ -119,11 +138,12 @@ def load_dataset(
     file_sha256 = hasher.hexdigest()
 
     # Read raw dataframe
+    encoding_used: Optional[str] = None
     try:
         if suffix == ".parquet":
             raw_df = pd.read_parquet(target_path)
         else:
-            raw_df = pd.read_csv(target_path, low_memory=False)
+            raw_df, encoding_used = read_csv_resilient(target_path, low_memory=False)
     except Exception as exc:
         raise SmellScopeError(
             code=E_FILE,
@@ -196,17 +216,37 @@ def load_dataset(
 
     feature_cols = [c for c in raw_df.columns if c not in reserved_or_non_features]
 
+    # Count invalid cells BEFORE they are converted, so the profile can report them honestly.
+    inf_cells_by_col: Dict[str, int] = {}
+    coerced_cells_by_col: Dict[str, int] = {}
+    inf_row_mask = pd.Series(False, index=raw_df.index)
     for col in feature_cols:
-        raw_df[col] = pd.to_numeric(raw_df[col], errors="coerce")
+        original = raw_df[col]
+        numeric = pd.to_numeric(original, errors="coerce")
+        n_coerced = int((numeric.isna() & original.notna()).sum())
+        if n_coerced:
+            coerced_cells_by_col[col] = n_coerced
+        inf_mask = np.isinf(numeric.to_numpy(dtype=float, na_value=np.nan))
+        if inf_mask.any():
+            inf_cells_by_col[col] = int(inf_mask.sum())
+            inf_row_mask |= pd.Series(inf_mask, index=raw_df.index)
+        raw_df[col] = numeric
 
-    # Drop rows that have inf or nan in feature columns (or replace with nan then drop if all nan)
-    # Check dropped inf/nan count
+    invalid_value_report = {
+        "inf_cells_by_col": inf_cells_by_col,
+        "inf_affected_rows": int(inf_row_mask.sum()),
+        "non_numeric_cells_by_col": coerced_cells_by_col,
+        "note": "Infinite and non-numeric feature values are converted to missing (NaN); rows are kept.",
+    }
+
+    # Infinite values become NaN (rows are kept; downstream preprocessing imputes train-only).
     feature_mat = raw_df[feature_cols].replace([np.inf, -np.inf], np.nan)
     raw_df[feature_cols] = feature_mat
 
-    # Drop rows where all features or label is nan
+    # Only rows without a label are dropped.
     valid_rows_mask = ~raw_df[label_col].isna()
-    dropped_inf_nan = int((~valid_rows_mask).sum())
+    rows_dropped_missing_label = int((~valid_rows_mask).sum())
+    dropped_inf_nan = rows_dropped_missing_label  # legacy key; it only ever counted missing labels
     df_clean = raw_df[valid_rows_mask].copy()
 
     # Optional subsampling per class
@@ -241,6 +281,9 @@ def load_dataset(
             "n_rows_raw": n_rows_raw,
             "n_rows_loaded": len(df_loaded),
             "dropped_inf_nan": dropped_inf_nan,
+            "rows_dropped_missing_label": rows_dropped_missing_label,
+            "invalid_value_report": invalid_value_report,
+            "encoding": encoding_used,
             "class_counts": class_counts,
             "is_single_class": is_single_class,
             "single_class_name": single_class_name,

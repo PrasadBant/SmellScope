@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from smellscope.core.errors import E_FILE, E_LABEL_COLUMN, E_SCHEMA, SmellScopeError
-from smellscope.pipeline.loader import load_dataset
+from smellscope.pipeline.loader import load_dataset, read_csv_resilient
 from smellscope.pipeline.profile import compute_dataset_profile
 from smellscope.server.dependencies import dataset_registry
 from smellscope.server.schemas.models import (
@@ -28,11 +28,24 @@ from smellscope.server.schemas.models import (
 
 router = APIRouter(prefix="/datasets", tags=["Dataset Ingestion"])
 
+# Upper bound for a single upload. Override with SMELLSCOPE_MAX_UPLOAD_MB (default 1024 MB).
+def _max_upload_bytes() -> int:
+    try:
+        return int(float(os.environ.get("SMELLSCOPE_MAX_UPLOAD_MB", "1024")) * 1024 * 1024)
+    except ValueError:
+        return 1024 * 1024 * 1024
+
 
 def _sanitize_filename(name: str) -> str:
     """Sanitize filename to prevent path traversal and shell injection."""
-    clean = os.path.basename(name)
-    clean = re.sub(r"[^\w\.-]", "_", clean)
+    # Both separators: a Windows path sent to a POSIX host (or vice versa) must still lose its directory part.
+    clean = re.split(r"[\\/]", name)[-1]
+    clean = re.sub(r"[^\w\.-]", "_", clean).lstrip(".")
+    stem, dot, suffix = clean.rpartition(".")
+    if dot:
+        clean = f"{stem[:100]}.{suffix[:10]}"  # bounded so the stored path never exceeds OS limits
+    else:
+        clean = clean[:100]
     return clean or "uploaded_dataset.csv"
 
 
@@ -68,11 +81,26 @@ async def upload_dataset(
     hasher = hashlib.sha256()
     size_bytes = 0
 
+    max_bytes = _max_upload_bytes()
+    too_large = False
     with open(dest_path, "wb") as f_out:
         while chunk := await file.read(65536):
             size_bytes += len(chunk)
+            if size_bytes > max_bytes:
+                too_large = True
+                break
             hasher.update(chunk)
             f_out.write(chunk)
+
+    if too_large:
+        dest_path.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=413,
+            detail=f"File exceeds the maximum upload size of {max_bytes // (1024 * 1024)} MB.",
+        )
+    if size_bytes == 0:
+        dest_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
 
     file_sha = hasher.hexdigest()
 
@@ -98,7 +126,7 @@ async def upload_dataset(
                 columns = [str(c) for c in sample_df.columns]
                 n_rows = len(sample_df)
             else:
-                sample_df = pd.read_csv(dest_path, nrows=50)
+                sample_df, _enc = read_csv_resilient(dest_path, nrows=50)
                 columns = [str(c) for c in sample_df.columns]
                 with open(dest_path, "r", encoding="utf-8", errors="ignore") as f:
                     n_rows = max(0, sum(1 for _ in f) - 1)

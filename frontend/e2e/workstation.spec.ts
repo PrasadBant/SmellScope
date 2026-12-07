@@ -1,32 +1,21 @@
 import { test, expect } from "@playwright/test";
 
+// Every test audits with its own seed, so it owns its run (and the views, plans and records attached to it).
+// Nothing is reused from other tests or from earlier server state.
 async function getOrInitAudit(request: any): Promise<string> {
-  try {
-    const existingResp = await request.get("http://127.0.0.1:8000/api/v1/audits");
-    if (existingResp.ok()) {
-      const audits = await existingResp.json();
-      // Only reuse runs on the planted sample this spec expects (other specs create their own datasets).
-      const completed = audits.find((a: any) => a.status === "COMPLETED" && a.dataset_id === "cic2017_sample_planted");
-      if (completed) return completed.run_id;
-    }
-  } catch (e) {
-    // fall through to create
-  }
-
-  const startResp = await request.post("http://127.0.0.1:8000/api/v1/audits", {
-    data: { dataset_id: "cic2017_sample_planted", classes: ["PortScan"], seed: 42 },
+  const seed = 100000 + Math.floor(Math.random() * 800000);
+  const startResp = await request.post("/api/v1/audits", {
+    data: { dataset_id: "cic2017_sample_planted", classes: ["PortScan"], seed },
   });
   const start = await startResp.json();
   const runId = start.run_id;
-  for (let i = 0; i < 60; i++) {
-    const stResp = await request.get(`http://127.0.0.1:8000/api/v1/audits/${runId}`);
-    if (stResp.ok()) {
-      const st = await stResp.json();
-      if (st.status === "COMPLETED") break;
-    }
+  for (let i = 0; i < 240; i++) {
+    const st = await (await request.get(`/api/v1/audits/${runId}`)).json();
+    if (st.status === "COMPLETED") return runId;
+    if (st.status === "FAILED" || st.status === "CANCELLED") throw new Error(`audit ${st.status}: ${st.error_message}`);
     await new Promise((r) => setTimeout(r, 500));
   }
-  return runId;
+  throw new Error("audit did not finish");
 }
 
 test.describe("SmellScope 2.1 Complete Guided Scientific Workflow E2E Verification", () => {
@@ -44,7 +33,8 @@ test.describe("SmellScope 2.1 Complete Guided Scientific Workflow E2E Verificati
     ).toBeVisible();
 
     // 2. Step 1: Upload Your Dataset (Stage 01: Dataset)
-    const startAuditBtn = page.getByRole("button", { name: /START YOUR FIRST AUDIT/i });
+    // Overview: with no dataset chosen the recommended action is to choose one; it opens the Dataset workspace.
+    const startAuditBtn = page.getByRole("link", { name: "Dataset" }).first();
     await expect(startAuditBtn).toBeVisible();
     await startAuditBtn.click();
     await expect(page).toHaveURL(/.*\/dataset/);
@@ -105,7 +95,7 @@ test.describe("SmellScope 2.1 Complete Guided Scientific Workflow E2E Verificati
     await expect(toBaselineBtn).toBeVisible();
     await toBaselineBtn.click();
     await expect(page.getByText("Establish Baseline Performance")).toBeVisible();
-    await expect(page.getByText("Baseline Test F1")).toBeVisible();
+    await expect(page.getByText("Baseline F1")).toBeVisible();
     await expect(page.getByText("Recall (TPR)").first()).toBeVisible();
 
     // 8. Step 6: Investigate Shortcut Sensitivity (SFI)
@@ -140,7 +130,7 @@ test.describe("SmellScope 2.1 Complete Guided Scientific Workflow E2E Verificati
     // 12. Step 12: Verify the Impact (Original Baseline card shown without fake comparison)
     await expect(page.getByText("Verify the Impact")).toBeVisible();
     await expect(page.getByText("Original Benchmark Baseline Audit (No Remediation Applied)")).toBeVisible();
-    await expect(page.getByText("Locked Test Partition Integrity Verification")).toBeVisible();
+    await expect(page.getByText("Evaluation Partition Integrity")).toBeVisible();
 
     // 13. Step 13: Your SmellScope Audit Report
     const toReportBtn = page.getByRole("button", { name: /PROCEED TO FINAL REPORT/i });
@@ -256,7 +246,7 @@ test.describe("SmellScope 2.1 Complete Guided Scientific Workflow E2E Verificati
     }
 
     // Verify Comparison screen
-    await expect(page.getByText(/Dataset Comparison|No Comparison Data Yet/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/Dataset Comparison|No Repair Applied/i)).toBeVisible({ timeout: 15000 });
 
     // Navigate to History
     await page.goto("/history");
@@ -276,7 +266,7 @@ test.describe("SmellScope 2.1 Complete Guided Scientific Workflow E2E Verificati
     await page.goto("/comparison");
 
     // Check that Comparison screen or empty state loaded
-    await expect(page.getByText(/Dataset Comparison|No Comparison Data Yet/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/Dataset Comparison|No Repair Applied/i)).toBeVisible({ timeout: 15000 });
 
     // If Comparison screen is active, test saving model and registry
     const saveModelBtn = page.getByRole("button", { name: /Save Trained Model/i });

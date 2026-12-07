@@ -104,11 +104,20 @@ def compute_dataset_profile(
         int(np.isinf(df[list(inf_by_col.keys())]).any(axis=1).sum())
         if inf_by_col else 0
     )
+    # Infinite values are converted to NaN at load time, so the loaded frame no longer contains any.
+    # The loader recorded the original counts; report those instead of a misleading zero.
+    load_report = (ds.get("meta") or {}).get("invalid_value_report") or {}
+    if load_report.get("inf_cells_by_col"):
+        inf_by_col = dict(load_report["inf_cells_by_col"])
+        inf_total_cells = sum(inf_by_col.values())
+        inf_affected_rows = int(load_report.get("inf_affected_rows", 0))
     infinite_summary = {
         "total_cells": inf_total_cells,
         "affected_columns": list(inf_by_col.keys()),
         "affected_rows": inf_affected_rows,
         "columns_dict": inf_by_col,
+        "converted_to_missing": bool(inf_by_col),
+        "non_numeric_cells_by_col": dict(load_report.get("non_numeric_cells_by_col", {})),
     }
 
     # 6. Duplicate rows inspection

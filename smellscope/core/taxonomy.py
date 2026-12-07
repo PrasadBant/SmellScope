@@ -7,10 +7,13 @@ import yaml
 
 def _load_schema_taxonomy(schema_id: str, cfg: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     """Load taxonomy configuration for a given schema."""
-    if cfg and "taxonomy" in cfg:
-        return cfg["taxonomy"]
+    override = (cfg or {}).get("taxonomy")
+    # config/ui.yaml also defines a top-level "taxonomy" mapping of display labels. Only a mapping that
+    # actually carries category definitions is an override; the labels must never shadow the schema files.
+    if isinstance(override, dict) and any(str(k).startswith("category_") for k in override):
+        return override
 
-    config_dir = Path("config")
+    config_dir = Path(__file__).resolve().parents[2] / "config"
     file_map = {
         "cic-ids-2017": config_dir / "taxonomy_cic2017.yaml",
         "unsw-nb15": config_dir / "taxonomy_unsw.yaml",

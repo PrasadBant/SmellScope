@@ -15,6 +15,8 @@ from smellscope.core.heuristics import (
     compute_hdf,
     compute_pdd_and_tc,
 )
+from smellscope.core.policy import partition_policy
+from smellscope.core.cancellation import check_cancelled
 from smellscope.core.perfect_accuracy import investigate_perfect_accuracy
 from smellscope.core.preprocess import fit_preprocessor
 from smellscope.core.sfi import compute_sfi
@@ -100,6 +102,9 @@ def audit_class(
     val_df = df[df["__row_id"].isin(val_ids)].copy() if len(val_ids) > 0 else None
     test_df = df[df["__row_id"].isin(test_ids)].copy()
 
+    policy = partition_policy(cfg)
+    dev_mode = policy == "development"
+
     prep = fit_preprocessor(train_df, feature_cols=feature_cols, cfg=cfg)
     transformed_df = prep.transform(df)
     transformed_df[label_col] = df[label_col].values
@@ -111,7 +116,26 @@ def audit_class(
     transformed_test = prep.transform(test_df)
     transformed_test[label_col] = test_df[label_col].values
 
+    # Rows the diagnostics may look at. Under the development policy the locked test partition is
+    # excluded from every diagnostic, so locked-test content cannot influence findings or the
+    # remediation recommendations derived from them.
+    if dev_mode:
+        dev_ids = train_ids | val_ids
+        diag_df = df[df["__row_id"].isin(dev_ids)]
+        transformed_diag = transformed_df[transformed_df["__row_id"].isin(dev_ids)]
+        if val_df is not None and len(val_df) > 0:
+            transformed_val = prep.transform(val_df)
+            transformed_val[label_col] = val_df[label_col].values
+        else:
+            transformed_val = None
+        hdf_eval_df = transformed_val
+    else:
+        diag_df = df
+        transformed_diag = transformed_df
+        hdf_eval_df = transformed_test
+
     # 1. Unclear Ground Truth (UGT)
+    check_cancelled()
     ugt_score: Optional[float] = None
     dst_port_col = cfg.get("column_roles", {}).get("dst_port", None)
     if not dst_port_col:
@@ -121,18 +145,19 @@ def audit_class(
                 break
 
     try:
-        ugt_score, ugt_reason = compute_ugt(df, label_col, cls, dst_port_col, cfg.get("heuristics", {}))
+        ugt_score, ugt_reason = compute_ugt(diag_df, label_col, cls, dst_port_col, cfg.get("heuristics", {}))
         if ugt_reason:
             na_reasons["paper.UGT"] = ugt_reason
     except Exception as e:
         na_reasons["paper.UGT"] = f"Failed to compute UGT: {e}"
 
     # 2. Wrong Labels (WL)
+    check_cancelled()
     wl_score: Optional[float] = None
     wl_no_bias: Optional[float] = None
     try:
         wl_score, wl_no_bias, wl_reason = compute_wl(
-            transformed_df, label_col, cls, benign_label, feature_cols, cfg.get("heuristics", {}), seed=seed
+            transformed_diag, label_col, cls, benign_label, feature_cols, cfg.get("heuristics", {}), seed=seed
         )
         if wl_reason:
             na_reasons["paper.WL"] = wl_reason
@@ -140,39 +165,46 @@ def audit_class(
         na_reasons["paper.WL"] = f"Failed to compute WL: {e}"
 
     # 3. Highly Dependent Features (HDF)
+    check_cancelled()
     hdf_score: Optional[float] = None
     hdf_top_feature: Optional[str] = None
     try:
-        hdf_score, hdf_top_feature, hdf_reason = compute_hdf(
-            transformed_train, transformed_test, label_col, cls, benign_label,
-            feature_cols, cfg.get("heuristics", {}), seed=seed
-        )
+        if hdf_eval_df is None:
+            hdf_reason = "No validation rows available to evaluate HDF under the development partition policy"
+            hdf_score = hdf_top_feature = None
+        else:
+            hdf_score, hdf_top_feature, hdf_reason = compute_hdf(
+                transformed_train, hdf_eval_df, label_col, cls, benign_label,
+                feature_cols, cfg.get("heuristics", {}), seed=seed
+            )
         if hdf_reason:
             na_reasons["paper.HDF"] = hdf_reason
     except Exception as e:
         na_reasons["paper.HDF"] = f"Failed to compute HDF: {e}"
 
     # 4. Poor Data Diversity (PDD) & Traffic Collapse (TC)
+    check_cancelled()
     pdd_score: Optional[float] = None
     tc_score: Optional[float] = None
     pdd_n_clusters: Optional[int] = None
     cluster_labels_series: Optional[pd.Series] = None
     try:
         pdd_score, tc_score, pdd_n_clusters, km_model, pdd_reason = compute_pdd_and_tc(
-            transformed_df, label_col, cls, feature_cols, cfg.get("heuristics", {}), seed=seed
+            transformed_diag, label_col, cls, feature_cols, cfg.get("heuristics", {}), seed=seed
         )
         if pdd_reason:
             na_reasons["paper.PDD"] = pdd_reason
             na_reasons["paper.TC"] = pdd_reason
         if km_model is not None and hasattr(km_model, "labels_"):
-            cls_mask = transformed_df[label_col] == cls
-            cls_rids = transformed_df.loc[cls_mask, "__row_id"]
+            cls_mask = transformed_diag[label_col] == cls
+            cls_rids = transformed_diag.loc[cls_mask, "__row_id"]
             cluster_labels_series = pd.Series(km_model.labels_, index=cls_rids)
     except Exception as e:
         na_reasons["paper.PDD"] = f"Failed to compute PDD/TC: {e}"
         na_reasons["paper.TC"] = f"Failed to compute PDD/TC: {e}"
 
     # 5. Baseline Evaluation across train, val, and locked test partitions
+    check_cancelled()
     baseline_res: dict[str, Any] = {
         "acc": None,
         "f1": None,
@@ -190,16 +222,29 @@ def audit_class(
         "val": {},
         "test": {},
         "perfect_accuracy_investigation": None,
+        # Which partition the headline metrics (acc, f1, ...) were measured on.
+        "evaluation_partition": "validation" if dev_mode else "test",
         "n_test": len(test_df[test_df[label_col].isin([cls, benign_label])]),
     }
     try:
         eval_cfg = dict(cfg) if cfg else {}
-        if val_df is not None:
-            eval_cfg["val_df"] = val_df
-        raw_eval = fit_and_evaluate(
-            train_df, test_df, label_col, benign_label, feature_cols, eval_cfg, seed=seed,
-            target_class=cls
-        )
+        if dev_mode:
+            # Development policy: the locked test partition is never evaluated during an audit.
+            # The held-out set used here is the validation partition; test metrics stay withheld
+            # until the explicit final evaluation (see smellscope/evaluation/final.py).
+            if val_df is None:
+                raise ValueError("validation partition is required for development baseline evaluation")
+            raw_eval = fit_and_evaluate(
+                train_df, val_df, label_col, benign_label, feature_cols, eval_cfg, seed=seed,
+                target_class=cls
+            )
+        else:
+            if val_df is not None:
+                eval_cfg["val_df"] = val_df
+            raw_eval = fit_and_evaluate(
+                train_df, test_df, label_col, benign_label, feature_cols, eval_cfg, seed=seed,
+                target_class=cls
+            )
         baseline_res["acc"] = raw_eval.get("acc")
         baseline_res["f1"] = raw_eval.get("f1")
         baseline_res["tpr"] = raw_eval.get("tpr")
@@ -213,12 +258,18 @@ def audit_class(
         baseline_res["confusion_matrix"] = raw_eval.get("confusion_matrix")
         baseline_res["per_class"] = raw_eval.get("per_class", {})
         baseline_res["train"] = raw_eval.get("train", {})
-        baseline_res["val"] = raw_eval.get("val", {})
-        baseline_res["test"] = raw_eval.get("test", {})
+        if dev_mode:
+            # fit_and_evaluate reported the validation rows under its "test" key.
+            baseline_res["val"] = raw_eval.get("test", {})
+            baseline_res["test"] = {}
+        else:
+            baseline_res["val"] = raw_eval.get("val", {})
+            baseline_res["test"] = raw_eval.get("test", {})
     except Exception as e:
         na_reasons["baseline"] = f"Failed to compute baseline evaluation: {e}"
 
     # 6. Shortcut Fragility Index (SFI)
+    check_cancelled()
     schema_id = cfg.get("schema_id", "unknown")
     sfi_res: dict[str, Any] = {}
     try:
@@ -252,11 +303,12 @@ def audit_class(
         }
 
     # 7. Generalisation Gap Index (GGI)
+    check_cancelled()
     ggi_res: dict[str, Any] = {}
     try:
         group_col = split.get("group_col", None)
         ggi_res, ggi_na = compute_ggi(
-            df, label_col, cls, benign_label, feature_cols, cfg, split,
+            diag_df, label_col, cls, benign_label, feature_cols, cfg, split,
             cluster_labels=cluster_labels_series, group_col=group_col
         )
         na_reasons.update(ggi_na)
@@ -274,6 +326,7 @@ def audit_class(
         }
 
     # 8. 100% Accuracy & Baseline Verification Investigation (Phase 6)
+    check_cancelled()
     try:
         perf_acc_investigation = investigate_perfect_accuracy(
             df=df,
@@ -284,7 +337,7 @@ def audit_class(
             feature_cols=feature_cols,
             train_eval=baseline_res.get("train", {}),
             val_eval=baseline_res.get("val", {}),
-            test_eval=baseline_res.get("test", baseline_res),
+            test_eval=baseline_res["val"] if dev_mode else baseline_res.get("test", baseline_res),
             sfi_result=sfi_res,
             ggi_result=ggi_res,
             ugt_score=ugt_score,
@@ -317,6 +370,8 @@ def audit_class(
         "na_reasons": na_reasons,
         "meta": {
             "seed": seed,
+            "partition_policy": policy,
+            "methodology_version": (cfg.get("methodology") or {}).get("version", "unversioned"),
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "versions": {
                 "python": sys.version.split()[0],

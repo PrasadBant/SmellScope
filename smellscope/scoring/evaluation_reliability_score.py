@@ -169,7 +169,7 @@ def compute_evaluation_reliability_score(
     category = get_interpretation_category(final_score, bands)
 
     summary = (
-        "Evaluation methodology strictly isolates locked test partitions with reproducible seeding and zero data leakage."
+        "Evaluation uses a seeded, hash-recorded train/validation/locked-test split; diagnostics never read the locked test partition."
         if final_score >= 80.0
         else "Evaluation is in preliminary or partially configured state."
     )

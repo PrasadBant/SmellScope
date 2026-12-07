@@ -37,6 +37,8 @@ def run_e2_experiment(n_seeds: int = 20) -> dict:
     for seed in seeds:
         cfg = {
             "seed": seed,
+            # E2 is a preregistered experiment: reproduce methodology 1.0.0 (HDF/SFI on the locked test).
+            "diagnostics": {"partition_policy": "legacy_preregistered"},
             "schema_id": "cic-ids-2017",
             "heuristics": {
                 "enn": {"k": 4, "subsample_cap": 500},

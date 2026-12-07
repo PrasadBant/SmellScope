@@ -75,7 +75,7 @@ export const AuditProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return localStorage.getItem("smellscope_active_run") || null;
   });
   const [selectedClass, setSelectedClass] = useState<string | null>(() => {
-    return localStorage.getItem("smellscope_selected_class") || "PortScan";
+    return localStorage.getItem("smellscope_selected_class") || null;
   });
   const [activeStage, setActiveStage] = useState<WorkflowStage>("HOME");
   const [latestRunResult, setLatestRunResult] = useState<RunResult | null>(null);
@@ -159,11 +159,13 @@ export const AuditProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const hydrateActiveRun = async () => {
       try {
         let runIdToLoad = activeRunId;
+        let datasetIdOfRun: string | null = null;
         if (!runIdToLoad) {
           const list: AuditStatus[] = await api.listAudits();
-          const completed = list.find((a: AuditStatus) => a.status === "COMPLETED") || list[0];
+          const completed = list.find((a: AuditStatus) => a.status === "COMPLETED");
           if (completed) {
             runIdToLoad = completed.run_id;
+            datasetIdOfRun = completed.dataset_id;
           }
         }
         if (runIdToLoad && !latestRunResult) {
@@ -171,6 +173,8 @@ export const AuditProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (!cancelled) {
             setActiveRunId(runIdToLoad);
             setLatestRunResult(res);
+            // Keep the sidebar/context truthful: a restored run belongs to a known dataset.
+            if (datasetIdOfRun && !activeDatasetId) _setActiveDatasetId(datasetIdOfRun);
           }
         }
       } catch (err) {
@@ -187,6 +191,11 @@ export const AuditProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, []);
 
+  // The selection is only meaningful if that class exists in the current result; otherwise the first
+  // audited class applies. Screens therefore never label results with a class the run does not contain.
+  const runClasses: string[] = (latestRunResult?.classes ?? []).map((c: any) => c.class);
+  const effectiveSelectedClass = selectedClass && runClasses.includes(selectedClass) ? selectedClass : runClasses[0] ?? null;
+
   return (
     <AuditContext.Provider
       value={{
@@ -194,7 +203,7 @@ export const AuditProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setActiveDatasetId,
         activeRunId,
         setActiveRunId,
-        selectedClass,
+        selectedClass: effectiveSelectedClass,
         setSelectedClass,
         activeStage,
         setActiveStage,

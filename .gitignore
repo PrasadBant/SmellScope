@@ -26,3 +26,6 @@ data/repaired/*.csv
 data/models/*
 !data/models/.gitkeep
 master_prompt.md
+
+# Graphify knowledge-graph output (local development aid)
+graphify-out/

@@ -438,19 +438,28 @@ export const RemediationScreen: React.FC = () => {
                     <tr key={v.view_id} className="hover:bg-bg-elevated/40">
                       <td className="p-3 font-bold text-accent-secondary">{v.view_id}</td>
                       <td className="p-3 text-txt-muted">{v.parent_view_id || "Root"}</td>
-                      <td className="p-3 text-txt-secondary font-sans">{v.view_id === "view_0000" ? "Original Benchmark" : "Ablated Features"}</td>
+                      <td className="p-3 text-txt-secondary font-sans">
+                        {v.view_id === "view_0000"
+                          ? "Original Benchmark"
+                          : (viewsData.change_log.find((e) => e.new_view_id === v.view_id)?.action ?? "Corrected view").replace(/_/g, " ").toLowerCase()}
+                      </td>
                       <td className="p-3 text-txt-muted">{v.excluded_features?.join(", ") || "None"}</td>
                       <td className="p-3 text-right">
-                        {v.view_id !== viewsData.active_view.view_id && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-xs gap-1 py-0.5"
-                            onClick={() => handleRollback(v.view_id)}
-                          >
-                            <RotateCcw className="h-3 w-3" /> Rollback
-                          </Button>
-                        )}
+                        {v.view_id !== viewsData.active_view.view_id && (() => {
+                          // The backend rolls back by change-log entry: the entry whose parent is the view to restore.
+                          const entry = viewsData.change_log.find((e) => e.parent_view_id === v.view_id);
+                          return entry ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="text-xs gap-1 py-0.5"
+                              data-testid={`rollback-${v.view_id}`}
+                              onClick={() => handleRollback(entry.entry_id)}
+                            >
+                              <RotateCcw className="h-3 w-3" /> Restore this view
+                            </Button>
+                          ) : null;
+                        })()}
                       </td>
                     </tr>
                   ))}

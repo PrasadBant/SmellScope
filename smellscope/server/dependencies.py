@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
 import os
 from pathlib import Path
 import threading
@@ -25,6 +26,10 @@ from smellscope.api import (
     rollback,
     run_audit,
 )
+from smellscope.api import safe_run_dir
+from smellscope.core.cancellation import OperationCancelled, cancel_scope, check_cancelled
+from smellscope.pipeline.orchestrator import persist_run
+from smellscope.evaluation.final import FinalEvaluationStore, build_spec as build_final_spec, partition_scope, run_final_evaluation
 from smellscope.remediation.recommender import generate_repair_recommendations
 from smellscope.remediation.manager import (
     generate_repair_plan_preview,
@@ -37,6 +42,7 @@ from smellscope.remediation.manager import (
     verify_test_integrity,
 )
 from smellscope.core.errors import E_CONFIG, E_FILE, SmellScopeError
+from smellscope.pipeline.config import build_run_config
 
 
 class DatasetRegistry:
@@ -156,6 +162,21 @@ class AuditJob:
         self.error_message: Optional[str] = None
         self.result: Optional[Dict[str, Any]] = None
         self.split: Optional[Dict[str, Any]] = None
+        self.cancel_event = threading.Event()
+        self.request_key: Optional[str] = None
+
+
+AuditCancelled = OperationCancelled  # raised at a safe point inside a running audit
+
+# Allowed job state transitions. Terminal states never change: a cancelled, failed or completed run
+# cannot be revived or overwritten by a late worker.
+_TRANSITIONS = {
+    "QUEUED": {"RUNNING", "CANCELLED", "FAILED"},
+    "RUNNING": {"COMPLETED", "CANCELLED", "FAILED"},
+    "COMPLETED": set(),
+    "CANCELLED": set(),
+    "FAILED": set(),
+}
 
 
 class AuditJobManager:
@@ -165,6 +186,42 @@ class AuditJobManager:
         self._lock = threading.Lock()
         self._jobs: Dict[str, AuditJob] = {}
         self._dataset_reg = dataset_reg
+        # Audits are CPU-heavy (random forests, Monte Carlo): bound how many run at once. Extra jobs
+        # stay QUEUED until a slot frees up.
+        try:
+            max_concurrent = max(1, int(os.environ.get("SMELLSCOPE_MAX_CONCURRENT_AUDITS", "2")))
+        except ValueError:
+            max_concurrent = 2
+        self._slots = threading.BoundedSemaphore(max_concurrent)
+
+    @staticmethod
+    def _request_key(dataset_id: str, classes: Optional[List[str]], cfg: Optional[Dict[str, Any]]) -> str:
+        payload = {"dataset_id": dataset_id, "classes": sorted(classes) if classes else None, "cfg": cfg or {}}
+        return json.dumps(payload, sort_keys=True, default=str)
+
+    def cancel_job(self, run_id: str) -> Optional[str]:
+        """Request cancellation. Returns the job status afterwards, or None if the run is unknown.
+
+        Cancellation is cooperative: a running audit stops before it starts its next class.
+        """
+        with self._lock:
+            job = self._jobs.get(run_id)
+            if job is None:
+                return None
+            # Under the same lock the worker uses to publish, so "cancel accepted" and "result
+            # published" can never both happen for one run.
+            if job.status in ("QUEUED", "RUNNING"):
+                job.cancel_event.set()
+                if job.status == "QUEUED":
+                    job.status = "CANCELLED"
+            return job.status
+
+    def _transition(self, job: AuditJob, to: str) -> bool:
+        """Move a job to ``to`` if the transition is allowed. Caller holds ``self._lock``."""
+        if to not in _TRANSITIONS.get(job.status, set()):
+            return False
+        job.status = to
+        return True
 
     def start_job(
         self,
@@ -180,10 +237,20 @@ class AuditJobManager:
                 details={"dataset_id": dataset_id},
             )
 
+        request_key = self._request_key(dataset_id, classes, cfg)
         run_id = f"run_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
         job = AuditJob(run_id=run_id, dataset_id=dataset_id)
+        job.request_key = request_key
 
         with self._lock:
+            # An identical audit that is still queued or running is reused (double-click, retry).
+            for existing in self._jobs.values():
+                if (
+                    existing.request_key == request_key
+                    and existing.status in ("QUEUED", "RUNNING")
+                    and not existing.cancel_event.is_set()  # a retry after Cancel must start fresh
+                ):
+                    return existing.run_id
             self._jobs[run_id] = job
 
         # Spawn background execution thread
@@ -203,32 +270,65 @@ class AuditJobManager:
         classes: Optional[List[str]],
         cfg: Optional[Dict[str, Any]],
     ) -> None:
-        job.status = "RUNNING"
-        cfg = cfg or get_default_config()
+        with self._slots:
+            with self._lock:
+                if job.cancel_event.is_set():
+                    self._transition(job, "CANCELLED")
+                    return
+                if not self._transition(job, "RUNNING"):
+                    return
+            self._execute_audit(job, ds, classes, cfg)
+
+    def _execute_audit(
+        self,
+        job: AuditJob,
+        ds: Dict[str, Any],
+        classes: Optional[List[str]],
+        cfg: Optional[Dict[str, Any]],
+    ) -> None:
+        job.start_time = time.time()
+        # Always run with the full YAML configuration; request fields are overrides only.
+        cfg = build_run_config(cfg)
 
         def progress_cb(current: int, total: int, cls_name: str) -> None:
+            check_cancelled()
             job.current_step = current
             job.total_steps = total
             job.current_class = cls_name
-            job.progress_percent = round((current / total) * 100.0, 1) if total > 0 else 0.0
+            # The callback fires when class `current` STARTS, so only the previous classes are done.
+            job.progress_percent = round(((current - 1) / total) * 100.0, 1) if total > 0 else 0.0
             job.elapsed_seconds = round(time.time() - job.start_time, 2)
 
+        def finish(to: str, error: Optional[str] = None) -> None:
+            with self._lock:
+                if self._transition(job, to) and error:
+                    job.error_message = error
+                job.elapsed_seconds = round(time.time() - job.start_time, 2)
+
         try:
-            split = make_locked_split(ds, cfg)
-            job.split = split
-            result = run_audit(ds=ds, classes=classes, cfg=cfg, progress_cb=progress_cb, run_id=job.run_id)
-            job.result = result
-            job.status = "COMPLETED"
-            job.progress_percent = 100.0
-            job.elapsed_seconds = round(time.time() - job.start_time, 2)
+            with cancel_scope(job.cancel_event):
+                split = make_locked_split(ds, cfg)
+                job.split = split
+                # persist=False: nothing is written until the publish gate below confirms the run
+                # was not cancelled, so a cancelled run leaves no results on disk to restore later.
+                result = run_audit(ds=ds, classes=classes, cfg=cfg, progress_cb=progress_cb,
+                                   run_id=job.run_id, split_override=split, persist=False)
+            with self._lock:
+                if job.cancel_event.is_set():
+                    self._transition(job, "CANCELLED")  # cancel accepted while finishing: discard the result
+                    job.elapsed_seconds = round(time.time() - job.start_time, 2)
+                    return
+                persist_run(job.run_id, result, split)
+                job.result = result
+                self._transition(job, "COMPLETED")
+                job.progress_percent = 100.0
+                job.elapsed_seconds = round(time.time() - job.start_time, 2)
+        except OperationCancelled:
+            finish("CANCELLED")
         except SmellScopeError as sse:
-            job.status = "FAILED"
-            job.error_message = f"{sse.code}: {sse.message}"
-            job.elapsed_seconds = round(time.time() - job.start_time, 2)
+            finish("FAILED", f"{sse.code}: {sse.message}")
         except Exception as exc:
-            job.status = "FAILED"
-            job.error_message = f"E_INTERNAL: {str(exc)}"
-            job.elapsed_seconds = round(time.time() - job.start_time, 2)
+            finish("FAILED", f"E_INTERNAL: {str(exc)}")
 
     def get_job(self, run_id: str) -> Optional[AuditJob]:
         with self._lock:
@@ -236,7 +336,10 @@ class AuditJobManager:
                 return self._jobs[run_id]
 
         # Check if saved on disk
-        runs_dir = Path(os.environ.get("SMELLSCOPE_HOME", "./runs")) / run_id
+        try:
+            runs_dir = safe_run_dir(run_id)
+        except SmellScopeError:
+            return None
         if (runs_dir / "results.json").exists():
             try:
                 cached_data = load_cached_run(run_id)
@@ -277,6 +380,7 @@ class RemediationSessionManager:
         self._changelogs: Dict[str, List[Dict[str, Any]]] = {}  # run_id -> list of logs
         self._previews: Dict[str, Dict[str, Any]] = {}  # preview_id -> preview
         self._rebenchmarks: Dict[str, Dict[str, Any]] = {}  # run_id -> last rebenchmark
+        self._final_store = FinalEvaluationStore()
         self._exports: Dict[str, Dict[str, Any]] = {}  # run_id -> export metadata
         # Hash-keyed caches (view_hash changes whenever rows/features/transforms change)
         self._reaudits: Dict[tuple, Dict[str, Any]] = {}
@@ -432,6 +536,50 @@ class RemediationSessionManager:
             )
             self._rebenchmarks[run_id] = res
             return res
+
+    def _final_eval_context(self, run_id: str, target_class: Optional[str]):
+        ds, split = self._ensure_initialized(run_id)
+        job = self._job_manager.get_job(run_id)
+        views = self._views[run_id]
+        original_view = views[0]
+        remediated_view = views[-1] if len(views) > 1 else None
+        spec = build_final_spec(
+            ds=ds, dataset_id=job.dataset_id, split=split, job_result=job.result, run_id=run_id,
+            original_view=original_view, remediated_view=remediated_view, cfg={}, target_class=target_class,
+        )
+        return ds, split, original_view, remediated_view, spec
+
+    def execute_final_evaluation(
+        self, run_id: str, target_class: Optional[str] = None, new_protocol: bool = False, replicate: bool = False
+    ) -> Dict[str, Any]:
+        """The single entry point that reads the locked test partition. Every call is recorded."""
+        with self._lock:
+            ds, split, original_view, remediated_view, spec = self._final_eval_context(run_id, target_class)
+
+        def evaluate() -> Dict[str, Any]:
+            return rebenchmark(
+                ds=ds, split=split, original_view=original_view,
+                remediated_view=remediated_view or original_view,
+                target_class=target_class, run_id=run_id, eval_partition="test",
+            )
+
+        record = run_final_evaluation(self._final_store, spec, evaluate, new_protocol=new_protocol, replicate=replicate)
+        record["original_only"] = remediated_view is None
+        return record
+
+    def get_final_evaluations(self, run_id: str) -> Dict[str, Any]:
+        with self._lock:
+            ds, split = self._ensure_initialized(run_id)
+        job = self._job_manager.get_job(run_id)
+        scope = partition_scope(split["split_hash"], (ds.get("meta") or {}).get("sha256", ""), job.dataset_id)
+        records = self._final_store.list(scope)
+        return {
+            "run_id": run_id,
+            "split_hash": split["split_hash"],
+            "partition_scope": scope,
+            "protocols": records,
+            "finalized_count": sum(1 for r in records if r.get("status") == "FINALIZED"),
+        }
 
     def get_last_rebenchmark(self, run_id: str) -> Optional[Dict[str, Any]]:
         with self._lock:

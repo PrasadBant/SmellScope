@@ -134,7 +134,7 @@ def download_model_artifact(model_id: str):
     """Download the joblib binary artifact for the specified model."""
     try:
         meta = model_registry.get_model_metadata(model_id)
-        model_file = model_registry.base_dir / model_id / "model.joblib"
+        model_file = model_registry._model_path(model_id) / "model.joblib"
         if not model_file.exists():
             raise HTTPException(status_code=404, detail="Model artifact file missing.")
         return FileResponse(

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 import yaml
+from functools import lru_cache
 
 
 def _deep_merge(base: Dict[str, Any], update: Dict[str, Any]) -> Dict[str, Any]:
@@ -71,3 +72,39 @@ def load_config(config_dir: str | Path | None = None) -> Dict[str, Any]:
     merged["config_hash"] = config_hash
 
     return merged
+
+
+def _hash_config(cfg: Dict[str, Any]) -> str:
+    body = {k: v for k, v in cfg.items() if k != "config_hash"}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def build_run_config(overrides: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    """Full YAML configuration with per-run overrides applied and a hash that covers both.
+
+    Callers that pass only a few overrides (seed, sampling) must still run with the complete
+    configuration, otherwise the YAML (methodology version, partition policy, thresholds) is ignored
+    and the run's provenance carries no config hash.
+    """
+    merged = _deep_merge(load_config(), overrides or {})
+    merged["config_hash"] = _hash_config(merged)
+    return merged
+
+
+# Fallback mirrors config/heuristics.yaml `triage:`; used only if the config cannot be loaded.
+_DEFAULT_TRIAGE: Dict[str, float] = {
+    "UGT": 0.10, "WL": 0.30, "HDF": 0.60, "PDD": 0.25, "TC": 0.85, "SFI": 0.15, "GGI": 0.10,
+}
+
+
+@lru_cache(maxsize=1)
+def get_triage_thresholds() -> Dict[str, float]:
+    """Operational triage thresholds (single source of truth: config/heuristics.yaml).
+
+    These are NOT the preregistered SFI suspicion criteria (sfi.hdf_high, sfi.z_threshold).
+    """
+    try:
+        triage = load_config().get("triage") or {}
+    except Exception:
+        triage = {}
+    return {**_DEFAULT_TRIAGE, **{k: float(v) for k, v in triage.items() if k in _DEFAULT_TRIAGE}}

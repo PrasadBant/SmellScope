@@ -9,6 +9,8 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any, Dict
 
+from smellscope.pipeline.config import get_triage_thresholds
+
 SCORING_VERSION = "1.0.0"
 
 # Qualitative interpretation bands for quality and reliability (higher = better)
@@ -87,10 +89,10 @@ def get_default_scoring_config() -> Dict[str, Any]:
             "min_benchmark_rows": 1000,
             "min_minority_samples": 20,
             "max_acceptable_imbalance_ratio": 500.0,
-            "hdf_danger_threshold": 0.60,
+            "hdf_danger_threshold": get_triage_thresholds()["HDF"],
             "sfi_z_threshold": 2.0,
-            "ugt_danger_threshold": 0.10,
-            "wl_danger_threshold": 0.30,
+            "ugt_danger_threshold": get_triage_thresholds()["UGT"],
+            "wl_danger_threshold": get_triage_thresholds()["WL"],
         },
     }
 

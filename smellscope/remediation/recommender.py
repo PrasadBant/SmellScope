@@ -8,6 +8,8 @@ dataset-dependent repair recommendations.
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
+
+from smellscope.pipeline.config import load_config, get_triage_thresholds
 import numpy as np
 import pandas as pd
 
@@ -258,35 +260,41 @@ def generate_repair_recommendations(
             sfi_info = class_info.get("sfi", {})
             n_class_records = int((working_df[label_col] == cls_name).sum())
 
-            # 6. SFI Flagged Shortcut Feature (Highest Priority)
-            if sfi_info.get("flag") or (sfi_info.get("excess_fragility") and sfi_info["excess_fragility"] > 0.15):
-                top_feature = sfi_info.get("top_shortcut_feature") or sfi_info.get("top_feature")
-                excess = sfi_info.get("excess_fragility", 0.0)
-                z_score = sfi_info.get("z_score", 0.0)
-
-                if top_feature and top_feature in feature_cols:
+            # 6. SFI: only the preregistered suspicion flag (HDF >= 0.90, dSFI > 0, z >= 2.0, eligible category)
+            # raises a shortcut recommendation. Below that, the result is a finding, not a repair.
+            sfi_flagged = bool(sfi_info.get("flag"))
+            if sfi_flagged:
+                top_feats = [f for f in (sfi_info.get("top_features") or []) if f in feature_cols]
+                cats = dict(zip(sfi_info.get("top_features") or [], sfi_info.get("categories") or []))
+                # Prefer features whose category makes the flag eligible (A/B); otherwise the top-ranked one.
+                targets = [f for f in top_feats if cats.get(f) in ("A", "B")] or top_feats[:1]
+                delta = sfi_info.get("delta")
+                z_score = sfi_info.get("z")
+                z_txt = f"z = {z_score:.2f}" if z_score is not None else "z undefined (the random-feature null showed no variation)"
+                if targets:
                     add_rec({
                         "id": f"rec_sc_sfi_ablation_{cls_name}",
                         "category": "SHORTCUT_FRAGILITY",
                         "problem_name": f"Candidate Shortcut Feature in Class '{cls_name}'",
                         "severity": "HIGH",
-                        "detected": f"Feature '{top_feature}' exhibits statistically significant shortcut reliance (SFI excess: {excess:.3f}, z={z_score:.2f}).",
-                        "why_it_matters": "When this single feature is perturbed, attack recall collapses below the Monte Carlo null reference envelope, indicating non-generalizable shortcut learning.",
-                        "affected_columns": [top_feature],
+                        "detected": f"All preregistered shortcut criteria are met for '{cls_name}': feature(s) {', '.join(targets)} dominate the class (HDF >= 0.90) and perturbing the top features reduces recall more than random features do (dSFI = {delta:.3f}, {z_txt}).",
+                        "why_it_matters": "The model's recall depends on features an attacker or a capture environment can change. That is consistent with a dataset shortcut, but it is a sensitivity result, not proof that the feature is spurious.",
+                        "affected_columns": targets,
                         "affected_records": n_class_records,
-                        "evidence": f"Empirical SFI={sfi_info.get('sfi', 0.0):.3f} vs Null Reference Mean={sfi_info.get('sfi_null_mean', 0.0):.3f} (z-score: {z_score:.2f}).",
-                        "suggested_correction": f"Perform R1 Counterfactual Feature Ablation on '{top_feature}' to force classifier learning on semantic payload telemetry.",
+                        "evidence": f"Top features {', '.join(top_feats)} (categories {', '.join(cats.get(f, '?') for f in top_feats)}); SFI = {sfi_info.get('sfi_top', 0.0):.3f} vs null mean {sfi_info.get('sfi_null_mean', 0.0):.3f}; {z_txt}.",
+                        "suggested_correction": f"Retrain without {', '.join(targets)} and check whether recall holds on validation data.",
                         "action_type": "FEATURE_ABLATION",
-                        "action_params": {"features": [top_feature]},
-                        "expected_benefit": "Forces the machine-learning model to learn multi-feature behavioral invariants instead of exploiting an artifact.",
-                        "potential_risk": "Nominal benchmark accuracy may drop, exposing true reliance on the shortcut.",
+                        "action_params": {"features": targets},
+                        "expected_benefit": "Shows whether the classifier still detects the class from the remaining features.",
+                        "potential_risk": "Reported accuracy may drop, which reveals how much the model relied on these features.",
                         "is_reversible": True,
                         "rsm_tier": "PASS",
                     })
 
             # 7. HDF: Highly Dependent Features (Single Feature Dominance)
             hdf_score = heuristics.get("HDF")
-            if hdf_score is not None and hdf_score >= 0.60:
+            hdf_triage = get_triage_thresholds()["HDF"]
+            if hdf_score is not None and hdf_score >= hdf_triage:
                 # Dynamically locate empirical dominant feature
                 dominant_feature = None
                 details = heuristics.get("details", {})
@@ -305,85 +313,65 @@ def generate_repair_recommendations(
                         dominant_feature = feature_cols[0]
 
                 if dominant_feature and dominant_feature in feature_cols:
+                    corroborated = bool(sfi_info.get("flag"))
+                    z_h = sfi_info.get("z")
+                    status_txt = (
+                        "The preregistered shortcut criteria are also met."
+                        if corroborated else
+                        "The preregistered shortcut criteria are not met"
+                        + (f" (z = {z_h:.2f}; other features may carry the same signal)" if z_h is not None else " (fragility could not be tested against a null)")
+                        + ", so treat this as a robustness check rather than a confirmed defect."
+                    )
                     add_rec({
                         "id": f"rec_sc_hdf_dominance_{cls_name}",
                         "category": "SHORTCUT_FRAGILITY",
-                        "problem_name": f"Extreme Single-Feature Dominance (HDF) in '{cls_name}'",
-                        "severity": "HIGH" if hdf_score >= 0.85 else "MEDIUM",
-                        "detected": f"HDF score is {hdf_score:.3f} (threshold: 0.60), showing artificial single-feature correlation on '{dominant_feature}'.",
-                        "why_it_matters": "A single telemetry column achieves near-perfect discrimination alone, rendering all other features redundant.",
+                        "problem_name": f"Single-Feature Dominance (HDF) in '{cls_name}'",
+                        "severity": "HIGH" if (corroborated and hdf_score >= 0.85) else "MEDIUM",
+                        "detected": f"'{dominant_feature}' alone separates '{cls_name}' from benign traffic with F1 = {hdf_score:.3f} (triage threshold {hdf_triage:.2f}). {status_txt}",
+                        "why_it_matters": "One feature that separates the class can be a genuine signature or a capture artifact. Removing it shows whether the model also learns from other features.",
                         "affected_columns": [dominant_feature],
                         "affected_records": n_class_records,
-                        "evidence": f"HDF={hdf_score:.3f} >= 0.60 safety threshold for class '{cls_name}' on feature '{dominant_feature}'.",
-                        "suggested_correction": f"Ablate or decorrelate '{dominant_feature}' in training to verify secondary feature robustness.",
+                        "evidence": f"HDF = {hdf_score:.3f} on feature '{dominant_feature}' (validation partition).",
+                        "suggested_correction": f"Retrain without '{dominant_feature}' and compare validation results.",
                         "action_type": "FEATURE_ABLATION",
                         "action_params": {"features": [dominant_feature]},
-                        "expected_benefit": "Evaluates whether model retains predictive capability when deprived of the dominant feature.",
-                        "potential_risk": "Model performance will decrease if secondary features lack sufficient discriminative signal.",
+                        "expected_benefit": "Shows whether the model keeps its predictive power without the dominant feature.",
+                        "potential_risk": "Performance will drop if no other feature carries the signal.",
                         "is_reversible": True,
                         "rsm_tier": "WARN",
                     })
 
-            # 8. UGT: Unclear Ground Truth (Port Artifacts)
+            # 8. UGT: attack-labelled flows to background-service ports (label may be unreliable)
             ugt_score = heuristics.get("UGT")
-            if ugt_score is not None and ugt_score >= 0.10:
+            if ugt_score is not None and ugt_score >= get_triage_thresholds()["UGT"]:
                 port_col = roles.get("dst_port")
-                if not port_col or port_col not in working_df.columns:
-                    # Search for port column
-                    for c in feature_cols:
-                        if "port" in c.lower():
-                            port_col = c
-                            break
-
-                if port_col and port_col in working_df.columns and port_col in feature_cols:
-                    ephemeral_count = int(
-                        ((working_df[port_col] > 49151) & (working_df[label_col] == cls_name)).sum()
-                    )
-                    if ephemeral_count > 0:
+                if (not port_col or port_col not in working_df.columns) and ds.get("schema_id") in ("cic-ids-2017", "unsw-nb15"):
+                    port_col = next((c for c in feature_cols if "port" in c.lower()), None)
+                bg_ports = set(load_config().get("heuristics", {}).get("bg_ports", []))
+                if port_col and port_col in working_df.columns and port_col in feature_cols and bg_ports:
+                    in_cls = working_df[working_df[label_col] == cls_name]
+                    bg_count = int(pd.to_numeric(in_cls[port_col], errors="coerce").isin(bg_ports).sum())
+                    if bg_count > 0:
                         add_rec({
                             "id": f"rec_sc_ugt_quarantine_{cls_name}",
                             "category": "SHORTCUT_FRAGILITY",
-                            "problem_name": f"Unclear Ground Truth / Ephemeral Port Mappings in '{cls_name}'",
+                            "problem_name": f"Unclear Ground Truth: Background-Port Flows in '{cls_name}'",
                             "severity": "MEDIUM",
-                            "detected": f"UGT score is {ugt_score:.3f} (threshold: 0.10), indicating {ephemeral_count} attack flows on ephemeral port ranges (>49151).",
-                            "why_it_matters": "Cybersecurity datasets frequently bind attacks to dynamic ephemeral ports (>49151) that never occur in real production networks.",
+                            "detected": f"{ugt_score:.1%} of '{cls_name}' flows ({bg_count:,} in training) target background-service ports (for example 53, 123, 161), where an attack label may be unreliable.",
+                            "why_it_matters": "Traffic to ordinary background services is normally benign, so these labels may be wrong. This is evidence of label ambiguity, not proof of mislabelling.",
                             "affected_columns": [port_col],
-                            "affected_records": ephemeral_count,
-                            "evidence": f"UGT={ugt_score:.3f} for class '{cls_name}'. {ephemeral_count} ephemeral port flows detected in attack partition.",
-                            "suggested_correction": "Quarantine candidate ephemeral port flows (R2) from training data to avoid memorizing testbed port artifacts.",
+                            "affected_records": bg_count,
+                            "evidence": f"UGT = {ugt_score:.3f} (triage threshold {get_triage_thresholds()['UGT']:.2f}); {bg_count:,} training flows on background ports.",
+                            "suggested_correction": "Quarantine these flows from training data and verify the effect on validation results.",
                             "action_type": "FLOW_QUARANTINE",
-                            "action_params": {"rule": "quarantine_ephemeral_ports", "classes": [cls_name]},
-                            "expected_benefit": "Prevents classifier from flagging all high-numbered ports as cyberattacks.",
-                            "potential_risk": "Reduces training row count for the targeted attack class; protected by RSM G2 class floor.",
+                            "action_params": {"rule": "quarantine_background_ports", "classes": [cls_name]},
+                            "expected_benefit": "Removes training flows whose attack label is least certain.",
+                            "potential_risk": "Reduces training rows for this class; protected by the RSM class-retention floor.",
                             "is_reversible": True,
                             "rsm_tier": "PASS",
                         })
 
-            # 9. WL: Repetition Artifacts (Packet Length Sequences)
-            wl_score = heuristics.get("WL")
-            if wl_score is not None and wl_score >= 0.30:
-                pkt_cols = [
-                    c for c in feature_cols
-                    if any(t in c.lower() for t in ("len", "length", "pkt", "bytes", "size"))
-                ]
-                if pkt_cols:
-                    add_rec({
-                        "id": f"rec_sc_wl_repetition_{cls_name}",
-                        "category": "SHORTCUT_FRAGILITY",
-                        "problem_name": f"Repetition & Packet Length Artifacts (WL) in '{cls_name}'",
-                        "severity": "MEDIUM",
-                        "detected": f"WL score is {wl_score:.3f} (threshold: 0.30), showing repetitive packet length sequences.",
-                        "why_it_matters": "Automated traffic generators often repeat identical packet sequences that do not generalize to evasive adversaries.",
-                        "affected_columns": pkt_cols[:3],
-                        "affected_records": n_class_records,
-                        "evidence": f"WL={wl_score:.3f} exceeds research threshold (0.30) for class '{cls_name}'.",
-                        "suggested_correction": "Ablate repetitive packet length features or apply packet size jitter.",
-                        "action_type": "FEATURE_ABLATION",
-                        "action_params": {"features": pkt_cols[:2]},
-                        "expected_benefit": "Reduces susceptibility to deterministic packet size fingerprinting.",
-                        "potential_risk": "Slight reduction in precision on static synthetic benchmarks.",
-                        "is_reversible": True,
-                        "rsm_tier": "PASS",
-                    })
+            # WL (possible label noise) has no automated remediation: it stays a finding in the audit results
+            # rather than a repair, because no available transformation is a justified fix for it.
 
     return recommendations

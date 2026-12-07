@@ -307,7 +307,7 @@ export const ImprovementScreen: React.FC = () => {
                 <div className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold", meta.color)}>
                   {meta.icon}
                   {meta.label}
-                  <span className="ml-1 opacity-70">({items.length})</span>
+                  <span className="ml-1">({items.length})</span>
                 </div>
 
                 {/* Recommendation Cards */}
@@ -331,6 +331,7 @@ export const ImprovementScreen: React.FC = () => {
                             <input
                               type="checkbox"
                               checked={isSelected}
+                              aria-label={`Select recommendation: ${rec.problem_name}`}
                               onChange={() => toggleSelect(rec.id)}
                               className="mt-0.5 h-4 w-4 rounded border-border bg-bg-elevated accent-accent-primary cursor-pointer"
                             />
@@ -416,9 +417,12 @@ export const ImprovementScreen: React.FC = () => {
                                       <span className="text-txt-secondary">{rec.potential_risk}</span>
                                     </div>
                                   </div>
-                                  <pre className="text-[10px] text-txt-muted overflow-auto max-h-32 font-mono bg-bg-main/60 rounded p-2">
-                                    {JSON.stringify(rec.evidence, null, 2)}
-                                  </pre>
+                                  <p className="text-xs text-txt-secondary" data-testid="rec-evidence">
+                                    <span className="text-txt-muted">Evidence: </span>
+                                    {typeof rec.evidence === "string"
+                                      ? rec.evidence
+                                      : (rec.evidence as { description?: string } | null)?.description ?? "No measured evidence recorded."}
+                                  </p>
                                 </div>
                               )}
                             </div>
@@ -436,7 +440,7 @@ export const ImprovementScreen: React.FC = () => {
 
       {/* Sticky Action Bar */}
       {recs.length > 0 && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-bg-sidebar/95 backdrop-blur-sm px-6 py-3 flex items-center justify-between">
+        <div className="sticky bottom-0 z-20 -mx-6 -mb-6 mt-6 border-t border-border bg-bg-sidebar px-6 py-3 flex items-center justify-between">
           <span className="text-sm text-txt-muted">
             {selectedIds.size === 0 ? "Select recommendations to fix" : `${selectedIds.size} repair${selectedIds.size !== 1 ? "s" : ""} selected`}
           </span>

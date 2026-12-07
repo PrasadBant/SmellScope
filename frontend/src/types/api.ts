@@ -106,6 +106,8 @@ export interface DatasetProfile {
     affected_columns: string[];
     affected_rows: number;
     columns_dict: Record<string, number>;
+    converted_to_missing?: boolean;
+    non_numeric_cells_by_col?: Record<string, number>;
   };
   duplicate_summary: {
     duplicate_count: number;
@@ -135,30 +137,6 @@ export interface AuditLogEntry {
   details: Record<string, any>;
 }
 
-export interface SmellMatrixHeatmap {
-  run_id: string;
-  classes: string[];
-  metrics: string[];
-  thresholds: Record<string, number>;
-  matrix: (number | null)[][];
-  is_single_class: boolean;
-  message?: string;
-}
-
-export interface FeatureImportanceHeatmap {
-  run_id: string;
-  classes: string[];
-  features: string[];
-  matrix: number[][];
-  message?: string;
-}
-
-export interface CorrelationHeatmap {
-  run_id: string;
-  features: string[];
-  matrix: number[][];
-}
-
 export interface AuditStartResponse {
   run_id: string;
   status: string;
@@ -168,7 +146,7 @@ export interface AuditStartResponse {
 export interface AuditStatus {
   run_id: string;
   dataset_id: string;
-  status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED";
+  status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
   current_step: number;
   total_steps: number;
   current_class: string | null;
@@ -187,20 +165,20 @@ export interface PaperHeuristics {
   details: Record<string, any>;
 }
 
+/** Metrics of one partition, with the exact field names the backend emits (smellscope/core/eval.py). */
 export interface PartitionMetrics {
-  accuracy: number | null;
-  macro_f1: number | null;
-  weighted_f1: number | null;
-  precision: number | null;
-  recall: number | null;
-  fpr: number | null;
-  fnr: number | null;
-  tpr: number | null;
-  tnr: number | null;
-  roc_auc: number | null;
-  pr_auc: number | null;
-  confusion_matrix: number[][] | null;
-  per_class?: Record<string, { recall: number | null; precision: number | null; f1: number | null; n: number }>;
+  acc?: number | null;
+  f1?: number | null;
+  weighted_f1?: number | null;
+  precision?: number | null;
+  tpr?: number | null;
+  tnr?: number | null;
+  fpr?: number | null;
+  fnr?: number | null;
+  roc_auc?: number | null;
+  pr_auc?: number | null;
+  confusion_matrix?: number[][] | null;
+  n?: number;
 }
 
 export interface InspectionDimension {
@@ -232,6 +210,8 @@ export interface BaselineMetrics {
   pr_auc?: number | null;
   confusion_matrix?: number[][] | null;
   n_test: number | null;
+  /** Partition the headline metrics were measured on: "validation" (development) or "test" (legacy policy). */
+  evaluation_partition?: "validation" | "test";
   train?: PartitionMetrics;
   val?: PartitionMetrics;
   test?: PartitionMetrics;
@@ -300,6 +280,8 @@ export interface RunResult {
     source_basename: string;
     sha256: string;
     n_rows_loaded: number;
+    n_rows_raw?: number | null;
+    subsample?: { max_rows_per_class?: number; seed?: number };
     label_col: string;
     benign_label: string;
     class_counts: Record<string, number>;

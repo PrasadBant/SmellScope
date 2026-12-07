@@ -2,13 +2,11 @@ import {
   AuditLogEntry,
   AuditStartResponse,
   AuditStatus,
-  CorrelationHeatmap,
   DatasetItem,
   DatasetMetadata,
   DatasetPreview,
   DatasetProfile,
   DatasetValidateResponse,
-  FeatureImportanceHeatmap,
   FragilityGridResponse,
   HealthResponse,
   ModelCompatibilityResponse,
@@ -17,7 +15,6 @@ import {
   RemediationPreview,
   ReportGenerateResponse,
   RunResult,
-  SmellMatrixHeatmap,
   ViewsResponse,
 } from "@/types/api";
 
@@ -120,15 +117,12 @@ export const api = {
       body: JSON.stringify(req),
     }),
   listAudits: () => request<AuditStatus[]>("/audits"),
+  cancelAudit: (runId: string) => request<AuditStatus>(`/audits/${runId}/cancel`, { method: "POST" }),
   getAuditStatus: (runId: string) => request<AuditStatus>(`/audits/${runId}`),
   getAuditResults: (runId: string) => request<RunResult>(`/audits/${runId}/results`),
   getClassDiagnostics: (runId: string, classId: string) =>
     request<any>(`/audits/${runId}/classes/${classId}/diagnostics`),
   getAuditLogs: (runId: string) => request<AuditLogEntry[]>(`/audits/${runId}/logs`),
-  getSmellMatrixHeatmap: (runId: string) => request<SmellMatrixHeatmap>(`/audits/${runId}/heatmaps/smell-matrix`),
-  getFeatureImportanceHeatmap: (runId: string) => request<FeatureImportanceHeatmap>(`/audits/${runId}/heatmaps/feature-importance`),
-  getCorrelationHeatmap: (runId: string, maxFeatures = 12) =>
-    request<CorrelationHeatmap>(`/audits/${runId}/heatmaps/correlations?max_features=${maxFeatures}`),
   getFragilityGrid: (runId: string, cls: string, features: [string, string]) =>
     request<FragilityGridResponse>(`/audits/${runId}/fragility-grid`, {
       method: "POST",
@@ -152,6 +146,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ target_entry_id: targetEntryId }),
     }),
+  getFinalEvaluations: (runId: string) => request<any>(`/audits/${runId}/final-evaluation`),
+  runFinalEvaluation: (runId: string, body: { target_class?: string | null; new_protocol?: boolean; replicate?: boolean } = {}) =>
+    request<any>(`/audits/${runId}/final-evaluation`, { method: "POST", body: JSON.stringify(body) }),
   rebenchmark: (runId: string, targetClass?: string) =>
     request<any>(`/audits/${runId}/rebenchmark`, {
       method: "POST",

@@ -36,7 +36,7 @@ SmellScope provides cybersecurity researchers, dataset creators, and peer review
 ## 2. Core Architectural Principles
 
 1. **Strict 60/20/20 Stratified Locked Split**:  
-   Ingested datasets are partitioned into Train (60%), Validation (20%), and Locked Test (20%) sets. All diagnostic heuristics and model fits are calculated exclusively on the training partition. The locked test set is cryptographic-hashed and never exposed to training or automated transformation.
+   Ingested datasets are partitioned into Train (60%), Validation (20%), and Locked Test (20%) sets. Diagnostics see only the train and validation partitions (`diagnostics.partition_policy: development`); the locked test set cannot influence any diagnostic or recommendation. It is hashed and scored only by the explicit final evaluation (every protocol run on it is recorded and reported), never for training, diagnostics, recommendations or automated transformation.
 2. **Cryptographic Provenance (SHA-256)**:  
    Every dataset version, partition, model checkpoint, and audit result is tagged with deterministic SHA-256 digests, providing tamper-evident traceability.
 3. **Non-Destructive What-If Simulation**:  
@@ -61,7 +61,7 @@ SmellScope provides cybersecurity researchers, dataset creators, and peer review
 ┌─────────────────┐                             ┌─────────────────┐
 │ 05. VERIFY &    │ <────────────────────────── │ 04. REMEDIATION │
 │     REPORT      │   (Optional Comparison &    │  What-If Views  │
-│ Offline Export  │    Locked Test Validation)  │  RSM Guardrails │
+│ Offline Export  │    Validation + Final Eval.)  │  RSM Guardrails │
 └─────────────────┘                             └─────────────────┘
 ```
 
@@ -76,7 +76,7 @@ SmellScope provides cybersecurity researchers, dataset creators, and peer review
 - **Stage 4: Dataset Improvement Centre (Optional)**  
   Provides intelligent, evidence-backed recommendations to mitigate detected flaws. Auditors can use three one-click selection strategies (`SELECT ALL SAFE`, `SELECT RECOMMENDED`, `SELECT HIGH PRIORITY`) to preview and stage transformations.
 - **Stage 5: Verification & Standalone Reporting**  
-  Compares original vs. improved dataset metrics side-by-side, evaluates baseline models on the unchanged locked test partition, and generates self-contained offline HTML reports.
+  Compares original vs. improved dataset metrics side-by-side, evaluates baseline models on the unchanged validation partition during development, offers one explicit recorded final evaluation on the locked test partition, and generates self-contained offline HTML reports.
 
 ---
 
@@ -84,15 +84,17 @@ SmellScope provides cybersecurity researchers, dataset creators, and peer review
 
 SmellScope evaluates datasets against established empirical indicators:
 
-| Diagnostic Metric | Code | Target Flaw | Scientific Principle & Detection Logic | Risk Threshold |
-|---|:---:|---|---|:---:|
-| **Unrealistic Generalization** | `UGT` | Shortcut Over-Reliance | Detects perfect or near-perfect classification performance achieved via abnormally low feature entropy or single-feature separation. | Severity > 0.70 |
-| **Weak Labeling Artifacts** | `WL` | Generator Signatures | Identifies features whose distribution correlates strongly with packet generation tools rather than malicious behavior (e.g., rigid packet lengths, constant flow intervals). | Correlation > 0.85 |
-| **High Dominant Feature** | `HDF` | Decision Tree Shortcuts | Measures whether a single feature accounts for over 80% of model feature importance, creating an easily bypassed single point of failure. | Importance > 0.60 |
-| **Packet Distribution Distortion** | `PDD` | Unnatural Traffic Skew | Flags extreme packet inter-arrival or payload distributions that deviate severely from normal network operational baselines. | Deviation > 3.0 $\sigma$ |
-| **Temporal Correlation** | `TC` | Time-of-Day Leakage | Flags non-ephemeral timestamps or time-ordered flow sequences that separate benign and malicious traffic by capture hour rather than packet semantics. | Separability > 0.90 |
-| **Shortcut Fragility Index** | `SFI` | Brittle Decision Boundaries | Evaluates model performance decay under controlled feature perturbation, calibrated against a 100-run Monte Carlo empirical null distribution. | Decay z-score > 2.5 ($p < 0.01$) |
-| **Generalization Gap Index** | `GGI` | Distributional Fragility | Compares in-distribution cross-validation accuracy against out-of-distribution stress partitions to quantify real-world risk. | Gap > 0.25 |
+| Diagnostic Metric | Code | Definition (as implemented) | Operational triage band |
+|---|:---:|---|:---:|
+| **Unclear Ground Truth** | `UGT` | Fraction of a class's flows whose destination port is in the Flood et al. background-port set | ≥ 0.10 |
+| **Wrong Labels** | `WL` | Fraction of class samples mislabelled by Edited Nearest Neighbour (k = 4, ties counted as mislabelled) | ≥ 0.30 |
+| **Highly Dependent Features** | `HDF` | Maximum F1 of a single-feature Random Forest separating the class from benign | ≥ 0.60 |
+| **Poor Data Diversity** | `PDD` | Cluster-size-weighted mean pairwise cosine similarity within KMeans clusters of the class | ≥ 0.25 |
+| **Traffic Collapse** | `TC` | Largest cluster fraction of sampled pairs with cosine similarity above 0.95 | ≥ 0.85 |
+| **Shortcut Fragility Index** | `SFI` | Recall decay under bounded IQR perturbation of top features, calibrated against a Monte Carlo null of random feature sets (default 50 draws) | ≥ 0.15 |
+| **Generalization Gap Index** | `GGI` | Drop in macro F1 between random and group-held-out cross-validation (cluster proxy when capture groups are unavailable) | ≥ 0.10 |
+
+The triage bands drive UI emphasis only. The preregistered **suspicion flag** is separate: HDF ≥ 0.90, ΔSFI > 0, z ≥ 2.0, and feature-category eligibility (see `docs/research/SFI.md`). Metric definitions and methodology version are in `docs/research/HEURISTICS.md` and `docs/research/METHODOLOGY_CHANGELOG.md`.
 
 ### Feature Controllability Taxonomy
 To provide actionable cybersecurity context, features are categorized into:
@@ -194,16 +196,23 @@ curl http://127.0.0.1:8000/api/v1/health
 
 ### Comprehensive Test Suite
 ```bash
-# Execute Python scientific and API test suites
+# Python scientific, API, security, cancellation and scenario suites (259 tests)
 python -m pytest tests -v
 
-# Run frontend type checking and component tests
+# Frontend type checking and unit tests (61 tests)
 cd frontend
 npm run typecheck
 npm test
 
-# Run browser end-to-end integration tests (requires server running)
+# Browser end-to-end tests (30 tests). Playwright builds nothing: run `npm run build` first.
+# It starts its own isolated server on port 8765 with temporary storage, so it never touches ./runs.
+npm run build
 npx playwright test
+
+# Reproduce the research experiments (outputs are written to docs/research/E*_results.md)
+python experiments/e1_reproduction.py
+python experiments/e2_planted_shortcut.py
+python experiments/e5_generalisation_gap.py
 ```
 
 ---
@@ -231,7 +240,7 @@ SmellScope/
 │
 ├── frontend/                      # React + TypeScript + Vite workstation
 │   ├── src/
-│   │   ├── features/              # Feature screens (Home, Audit, Findings, Improvement, Reports)
+│   │   ├── features/              # One folder per workspace (home, dataset, audit, findings, improvement, comparison, reports, history, settings)
 │   │   ├── components/            # Reusable UI widgets and RSM Safety components
 │   │   ├── layouts/               # Application shell and workflow progress bar
 │   │   └── stores/                # Centralized state management

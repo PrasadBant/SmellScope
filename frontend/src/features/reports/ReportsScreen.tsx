@@ -60,7 +60,7 @@ export const ReportsScreen: React.FC = () => {
     setRebenchmarkLoading(true);
     setErrorMsg(null);
     try {
-      const res = await api.rebenchmark(activeRunId, selectedClass || "PortScan");
+      const res = await api.rebenchmark(activeRunId, selectedClass || latestRunResult?.classes?.[0]?.class);
       setRebenchmarkResult(res);
     } catch (err: any) {
       // If no views applied, rebenchmark may fail or return error
@@ -106,7 +106,7 @@ export const ReportsScreen: React.FC = () => {
     );
   }
 
-  const activeCls = selectedClass || latestRunResult.classes[0]?.class || "PortScan";
+  const activeCls = selectedClass || latestRunResult.classes[0]?.class;
   const classData = latestRunResult.classes.find((c: any) => c.class === activeCls) || latestRunResult.classes[0];
 
   return (
@@ -119,7 +119,7 @@ export const ReportsScreen: React.FC = () => {
               <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-accent-primary/10 border border-accent-primary/30 text-accent-secondary uppercase font-bold">
                 Stage 05 · Verify & Report
               </span>
-              <span className="text-xs text-txt-muted">Locked Evaluation & Offline Audit Certificate</span>
+              <span className="text-xs text-txt-muted">Validation comparison and offline audit report</span>
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-txt-primary mt-1">
               Verification & Offline Reporting
@@ -170,7 +170,7 @@ export const ReportsScreen: React.FC = () => {
           <div className="p-4 rounded-xl border border-border bg-bg-card">
             <h3 className="text-base font-bold text-txt-primary">Verify the Impact</h3>
             <p className="text-xs text-txt-muted mt-1 leading-relaxed">
-              SmellScope compares training views under the same locked evaluation conditions. Performance changes indicate differences under the tested conditions, not automatic causal proof.
+              SmellScope compares the original and corrected training data on the same validation rows. Performance changes indicate differences under the tested conditions, not causal proof. The locked test set is scored only by the final evaluation in the Verification workspace.
             </p>
           </div>
 
@@ -179,10 +179,10 @@ export const ReportsScreen: React.FC = () => {
             <CardHeader className="py-3 px-4">
               <CardTitle className="text-sm flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-status-success" />
-                Locked Test Partition Integrity Verification
+                Evaluation Partition Integrity
               </CardTitle>
               <CardDescription>
-                Cryptographic verification that the 20% test partition was preserved bit-for-bit without data snooping.
+                Both models were scored on identical rows. The locked test set is read only by the final evaluation.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-4">
@@ -195,8 +195,10 @@ export const ReportsScreen: React.FC = () => {
                 </div>
                 <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
                   <span className="text-[10px] text-txt-muted uppercase block">Test Set Invariant</span>
-                  <strong className="text-status-success text-xs block">
-                    IDENTICAL (same_test_ids: true)
+                  <strong className={`text-xs block ${rebenchmarkResult ? (rebenchmarkResult.same_test_ids ? "text-status-success" : "text-status-block") : "text-txt-muted"}`}>
+                    {rebenchmarkResult
+                      ? rebenchmarkResult.same_test_ids ? "IDENTICAL evaluation rows for both models" : "DIFFERENT rows: comparison invalid"
+                      : "Not evaluated"}
                   </strong>
                 </div>
                 <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
@@ -256,11 +258,11 @@ export const ReportsScreen: React.FC = () => {
             <Card>
               <CardHeader className="py-3 px-4">
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-sm">Locked Test-Set Re-Benchmark Comparison ({activeCls})</CardTitle>
+                  <CardTitle className="text-sm">Validation Re-Benchmark Comparison ({activeCls})</CardTitle>
                   <Badge variant="success">RE-BENCHMARKED</Badge>
                 </div>
                 <CardDescription>
-                  Evaluates model accuracy on the identical locked test partition before vs after remediation.
+                  Evaluates model accuracy on the identical validation partition before vs after remediation (development evidence, not the final result).
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-0 overflow-x-auto">
@@ -346,13 +348,19 @@ export const ReportsScreen: React.FC = () => {
                 <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
                   <span className="text-[10px] text-txt-muted uppercase font-bold">Dataset Fingerprint</span>
                   <span className="text-xs font-mono text-txt-primary block truncate">
-                    {latestRunResult.dataset?.sha256?.substring(0, 16) || "SHA-256 Verified"}...
+                    {latestRunResult.dataset?.sha256 ? `${latestRunResult.dataset.sha256.substring(0, 16)}…` : "Not available"}
                   </span>
                 </div>
                 <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
                   <span className="text-[10px] text-txt-muted uppercase font-bold">Remediation Status</span>
                   <span className="text-xs font-semibold text-txt-primary block">
-                    {remediationSkipped ? "None (Original Baseline)" : "Applied & Verified"}
+                    {remediationSkipped
+                      ? "None (original baseline)"
+                      : rebenchmarkLoading
+                      ? "Verifying…"
+                      : rebenchmarkResult
+                      ? "Applied and re-benchmarked on the validation set"
+                      : "Not verified (no re-benchmark result)"}
                   </span>
                 </div>
                 <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
@@ -390,7 +398,7 @@ export const ReportsScreen: React.FC = () => {
                   </div>
                   <div className="flex items-center justify-between text-xs text-emerald-200/80 font-mono">
                     <span>Report ID: {generatedReport.report_id}</span>
-                    <span>Path: {generatedReport.file_path}</span>
+
                   </div>
                   <a
                     href={generatedReport.download_url}

@@ -1,13 +1,21 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SmellScope 2.1 — Scientific Dataset Trust Audit Workstation</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <meta name="color-scheme" content="dark light" />
+    <!-- Apply the saved theme before first paint to avoid a flash. Fonts are bundled locally (no network). -->
+    <script>
+      (function () {
+        try {
+          var p = localStorage.getItem("smellscope.theme") || "dark";
+          var light = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+          document.documentElement.setAttribute("data-theme", p === "system" ? (light ? "light" : "dark") : p);
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="bg-bg-main text-txt-primary antialiased selection:bg-accent-primary/30 selection:text-white">
     <div id="root"></div>

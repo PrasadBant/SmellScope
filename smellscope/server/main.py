@@ -6,11 +6,12 @@ import os
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from smellscope.core.errors import SmellScopeError
-from smellscope.server.routers import audits, benchmarks, datasets, health, improvement, models, remediation, reports
+from smellscope.server.routers import audits, benchmarks, datasets, final_evaluation, health, improvement, models, remediation, reports
 
 app = FastAPI(
     title="SmellScope 2.0 API",
@@ -27,6 +28,10 @@ ALLOWED_ORIGINS = [
     "http://localhost:8000",
     "http://127.0.0.1:8000",
 ]
+
+# Only loopback host names are answered. A malicious web page that re-points its own domain at
+# 127.0.0.1 (DNS rebinding) sends its own name in the Host header and is refused.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]", "testserver"])
 
 app.add_middleware(
     CORSMiddleware,
@@ -59,6 +64,7 @@ app.include_router(health.router, prefix="/api/v1")
 app.include_router(datasets.router, prefix="/api/v1")
 app.include_router(audits.router, prefix="/api/v1")
 app.include_router(remediation.router, prefix="/api/v1")
+app.include_router(final_evaluation.router, prefix="/api/v1")
 app.include_router(reports.router, prefix="/api/v1")
 app.include_router(benchmarks.router, prefix="/api/v1")
 app.include_router(improvement.router, prefix="/api/v1")
@@ -92,8 +98,10 @@ def spa_fallback(full_path: str):
     if full_path.startswith("api/") or full_path.startswith("docs") or full_path.startswith("openapi.json"):
         raise HTTPException(status_code=404, detail="Not Found")
 
-    target_file = frontend_dist / full_path
-    if full_path and target_file.is_file():
+    dist_root = frontend_dist.resolve()
+    target_file = (frontend_dist / full_path).resolve()
+    # Only serve files that really live inside the built frontend (blocks ../ traversal).
+    if full_path and target_file.is_relative_to(dist_root) and target_file.is_file():
         return FileResponse(target_file)
 
     if frontend_dist.exists() and (frontend_dist / "index.html").exists():

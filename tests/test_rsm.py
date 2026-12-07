@@ -326,3 +326,16 @@ def test_plan_hash_is_deterministic_and_bound_to_dataset_version(tmp_path):
     other = copy.deepcopy(a)
     other["base_view_hash"] = "different"
     assert compute_plan_hash(other) != a["plan_hash"]
+
+
+def test_background_port_quarantine_matches_only_background_ports_of_target_class():
+    import pandas as pd
+    from smellscope.remediation.manager import _evaluate_quarantine_mask
+
+    df = pd.DataFrame({"Destination Port": [53, 80, 53, 123, float("nan")],
+                       "Label": ["A", "A", "B", "A", "A"]})
+    ds = {"label_col": "Label", "column_roles": {"dst_port": "Destination Port"}, "schema_id": "cic-ids-2017"}
+    for cfg in (None, {"rules": {"quarantine_background_ports": {
+            "target_column_by_schema": {"cic-ids-2017": "Destination Port"}, "operator": "in_bg_ports"}}}):
+        mask = _evaluate_quarantine_mask(df, "quarantine_background_ports", ["A"], cfg, ds)
+        assert mask.tolist() == [True, False, False, True, False]

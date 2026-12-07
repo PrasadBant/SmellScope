@@ -246,7 +246,7 @@ def compute_nids_suitability_score(
 
     summary_parts = []
     if has_benign and n_attack_classes >= 1:
-        summary_parts.append(f"Multi-class NIDS dataset with {n_attack_classes} attack types and benign baseline.")
+        summary_parts.append(f"Multi-class NIDS dataset with {n_attack_classes} attack {'type' if n_attack_classes == 1 else 'types'} and benign baseline.")
     elif not has_benign:
         summary_parts.append("Missing normal benign baseline traffic.")
     if min_attack_count < 20 and attack_classes:

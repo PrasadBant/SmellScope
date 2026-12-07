@@ -61,4 +61,14 @@ This register records every file reorganized, consolidated, simplified, or prese
 | `smellscope/core/taxonomy.py` | 100% Preserved | Pytest: `test_classify_known_cic_and_unsw_columns` PASSED |
 | `smellscope/remediation/rsm.py` | 100% Preserved | Pytest: `test_rsm_security_enforcement`, `test_remediation_and_rsm_lifecycle` all PASSED |
 | `smellscope/reporting/` | 100% Preserved | Standalone demo: exported 11,963 byte offline HTML report with SHA-256 lineage |
-| `app.py` (Streamlit fallback) | Preserved | Kept intact as emergency fallback in root directory |
+| `app.py` (Streamlit fallback) | Removed (see git history) | Bypassed the development partition policy and the final-evaluation protocol, was not covered by any test, and nothing imported or launched it. `streamlit`, the unused `jinja2` and `pyarrow`-as-direct-import were dropped from requirements; `python-multipart` (required by file upload but previously undeclared) was added; `httpx` and `pytest` moved to dev. |
+
+## Release cleanup (final transformation)
+
+| Item | Decision | Evidence |
+|---|---|---|
+| `app.py` Streamlit fallback | Removed | See the dependency note above; no import, script or test referenced it. |
+| Root `smellscope_nids_synthetic_test.csv` | Removed | Byte-identical (md5 `938bf03c…`) to `data/samples/smellscope_nids_synthetic_test.csv`, which is what the code and E2E tests read. |
+| `graphify-out/` | Kept untracked | Already in `.gitignore`; a local development aid, not shipped. |
+| `PROJECT_OVERVIEW.md`, `cached_results/`, `data/samples/sample_cicids2017.csv`, `sample_flows.csv`, `synthetic_planted_sample.{csv,parquet}` | **Preserved, left untracked, not deleted** | These are the repository owner's files (16-72 KB). Ownership and intended retention could not be established from the code (nothing references them), so they were neither committed nor removed. Decide whether to track or delete them. |
+| `runs/`, `reports/`, `data/uploads/`, caches, `node_modules/`, `dist/` | Ignored | Already in `.gitignore`. |

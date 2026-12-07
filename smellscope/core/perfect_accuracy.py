@@ -13,6 +13,8 @@ import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, f1_score
 
+from smellscope.core.policy import partition_policy
+
 logger = logging.getLogger(__name__)
 
 
@@ -53,7 +55,8 @@ def investigate_perfect_accuracy(
     cfg = cfg or {}
     train_ids = set(split.get("train_ids", []))
     val_ids = set(split.get("val_ids", []))
-    test_ids = set(split.get("test_ids", []))
+    # Under the development policy the locked test is never read: the held-out comparison set is validation.
+    test_ids = set(split.get("val_ids" if partition_policy(cfg) == "development" else "test_ids", []))
 
     train_df = df[df["__row_id"].isin(train_ids)].copy()
     val_df = df[df["__row_id"].isin(val_ids)].copy()

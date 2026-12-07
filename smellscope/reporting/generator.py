@@ -7,15 +7,86 @@ cryptographic verification fingerprints, and explicit scientific limitations.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import html
 import json
 import os
 from pathlib import Path
+import re
 from typing import Any, Dict, List, Optional
+
+
+def _escape_deep(value: Any) -> Any:
+    """HTML-escape every string inside a nested structure. Dataset-supplied text (file names, class
+    names, feature names, labels) is untrusted and must never reach the report as markup."""
+    if isinstance(value, str):
+        return html.escape(value, quote=True)
+    if isinstance(value, dict):
+        return {k: _escape_deep(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_escape_deep(v) for v in value]
+    return value
+
+
+def _safe_filename_part(value: str) -> str:
+    return re.sub(r"[^\w.-]", "_", os.path.basename(str(value))) or "audit_run"
+
+
+def escape_partition_label(rebenchmark_result: Dict[str, Any]) -> str:
+    """Human label for the partition a (already escaped) rebenchmark result was measured on."""
+    return "locked test" if rebenchmark_result.get("evaluation_partition") == "test" else "validation"
+
+
+def _final_evaluation_html(records: Optional[List[Dict[str, Any]]]) -> str:
+    """Final locked-test evaluation section. Input must already be HTML-escaped.
+
+    Without a record the report says so plainly: development numbers are not final results.
+    """
+    if not records:
+        return """
+        <div class="card mb-4">
+          <h2 class="card-title">Final Evaluation (locked test set)</h2>
+          <p class="text-muted">Not performed. All figures in this report are development evidence measured on training and
+          validation data; the locked test partition has not been evaluated.</p>
+        </div>"""
+
+    def pct(v: Any) -> str:
+        return f"{v:.2%}" if isinstance(v, (int, float)) else "N/A"
+
+    cards = []
+    for r in records:
+        spec = r.get("spec", {}) or {}
+        res = r.get("results") or {}
+        before, after, delta = res.get("before", {}), res.get("after", {}), res.get("delta", {})
+        remediated = bool(spec.get("remediated_view_id"))
+        rows = "".join(
+            f"<tr><td>{label}</td><td>{pct(before.get(k))}</td>"
+            + (f"<td>{pct(after.get(k))}</td><td class='font-mono'>{pct(delta.get(k)) if delta.get(k) is not None else 'N/A'}</td>" if remediated else "")
+            + "</tr>"
+            for k, label in (("acc", "Accuracy"), ("f1", "Macro F1"), ("precision", "Precision"), ("tpr", "Recall (TPR)"), ("fpr", "False-positive rate"))
+        ) if res else "<tr><td colspan='4'>No results recorded (status: " + str(r.get("status")) + ").</td></tr>"
+        head = "<th>Metric</th><th>Original</th>" + ("<th>Improved</th><th>Change</th>" if remediated else "")
+        prior = r.get("prior_finalized_protocols", 0)
+        note = (f"<p class='text-muted'>This test partition had already been used by {prior} earlier protocol(s) when this one started.</p>"
+                if prior else "")
+        cards.append(f"""
+          <h3>Protocol {r.get('protocol_id')} &mdash; {r.get('status')}</h3>
+          <table class="data-table"><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table>
+          {note}
+          <p class="text-muted">Dataset <code>{spec.get('dataset_id')}</code> (sha256 <code>{str(spec.get('dataset_sha256', ''))[:16]}...</code>);
+          split <code>{str(spec.get('split_hash', ''))[:16]}...</code>; methodology {spec.get('methodology_version')};
+          seed {spec.get('seed')}; audit {spec.get('audit_run_id')}; evaluated {r.get('finished_at') or r.get('started_at')}.</p>""")
+    return f"""
+        <div class="card mb-4">
+          <h2 class="card-title">Final Evaluation (locked test set)</h2>
+          <p class="text-muted mb-2">Scored once on the sealed test partition. {len(records)} protocol(s) recorded for this partition; all are listed.</p>
+          {''.join(cards)}
+        </div>"""
 
 
 def generate_offline_html_report(
     run_result: Dict[str, Any],
     rebenchmark_result: Optional[Dict[str, Any]] = None,
+    final_evaluations: Optional[List[Dict[str, Any]]] = None,
     change_log: Optional[List[Dict[str, Any]]] = None,
     output_path: Optional[str] = None,
     dataset_scores: Optional[Dict[str, Any]] = None,
@@ -34,6 +105,15 @@ def generate_offline_html_report(
     Returns:
         Absolute path to the generated HTML report file.
     """
+    raw_run_id = run_result.get("run_id", "audit_run")
+    file_run_id = _safe_filename_part(raw_run_id)
+    run_result = _escape_deep(run_result)
+    rebenchmark_result = _escape_deep(rebenchmark_result)
+    final_evaluations = _escape_deep(final_evaluations)
+    final_html = _final_evaluation_html(final_evaluations)
+    change_log = _escape_deep(change_log)
+    dataset_scores = _escape_deep(dataset_scores)
+    recommendations = _escape_deep(recommendations)
     run_id = run_result.get("run_id", "audit_run")
     created_at = run_result.get("created_at", datetime.now(timezone.utc).isoformat())
     dataset_meta = run_result.get("dataset", {})
@@ -45,7 +125,7 @@ def generate_offline_html_report(
     reports_dir = Path(os.environ.get("SMELLSCOPE_HOME", "./reports"))
     if not output_path:
         reports_dir.mkdir(parents=True, exist_ok=True)
-        out_file = reports_dir / f"{run_id}.html"
+        out_file = reports_dir / f"{file_run_id}.html"
     else:
         out_file = Path(output_path)
         out_file.parent.mkdir(parents=True, exist_ok=True)
@@ -106,8 +186,8 @@ def generate_offline_html_report(
 
         rebenchmark_html = f"""
         <div class="card mb-4">
-          <h2 class="card-title">Remediation Verification & Locked Rebenchmark</h2>
-          <p class="text-muted mb-2">Evaluated on identical locked test set (Split Hash: <code>{rebenchmark_result.get('split_hash', '')[:16]}...</code>).</p>
+          <h2 class="card-title">Remediation Verification (development, validation partition)</h2>
+          <p class="text-muted mb-2">Both models were scored on the identical {escape_partition_label(rebenchmark_result)} rows (Split Hash: <code>{rebenchmark_result.get('split_hash', '')[:16]}...</code>).</p>
           <table class="data-table">
             <thead>
               <tr>
@@ -268,6 +348,13 @@ def generate_offline_html_report(
         </div>
         """
 
+    _raw, _loaded = dataset_meta.get("n_rows_raw"), dataset_meta.get("n_rows_loaded")
+    _cap = (dataset_meta.get("subsample") or {}).get("max_rows_per_class")
+    rows_note = (
+        f" (of {_raw:,} in the file; at most {_cap:,} per class, seeded sample)"
+        if isinstance(_raw, int) and isinstance(_loaded, int) and _raw > _loaded
+        else ""
+    )
     html_content = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -444,7 +531,7 @@ def generate_offline_html_report(
       </div>
       <div class="card">
         <div class="metric-val">{dataset_meta.get('n_rows_loaded', 0):,}</div>
-        <div class="metric-lbl">Total Sample Rows</div>
+        <div class="metric-lbl">Rows Analysed{rows_note}</div>
       </div>
       <div class="card">
         <div class="metric-val">{runtime_meta.get('total_seconds', 0.0):.1f}s</div>
@@ -504,6 +591,7 @@ def generate_offline_html_report(
     {recommendations_html}
 
     {rebenchmark_html}
+    {final_html}
 
     {changelog_html}
 

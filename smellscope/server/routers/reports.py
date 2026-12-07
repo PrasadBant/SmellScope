@@ -32,6 +32,12 @@ def generate_report(run_id: str, req: ReportGenerateRequest) -> ReportGenerateRe
         rebenchmark_res = remediation_session_manager.get_last_rebenchmark(run_id)
         change_log = remediation_session_manager.get_change_log(run_id)
 
+    final_evaluations = None
+    try:
+        final_evaluations = remediation_session_manager.get_final_evaluations(run_id)["protocols"]
+    except Exception:
+        final_evaluations = None
+
     dataset_scores = None
     recommendations = None
     try:
@@ -49,6 +55,7 @@ def generate_report(run_id: str, req: ReportGenerateRequest) -> ReportGenerateRe
         report_path = generate_offline_html_report(
             run_result=job.result,
             rebenchmark_result=rebenchmark_res,
+            final_evaluations=final_evaluations,
             change_log=change_log,
             output_path=str(out_file),
             dataset_scores=dataset_scores,

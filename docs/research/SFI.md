@@ -23,7 +23,7 @@ $$\text{SFI}_{\text{top}} = \int_0^1 \text{Fragility}(j^*, \delta) \, d\delta$$
 
 ## 3. Monte Carlo Null Calibration
 
-To determine whether the observed fragility is statistically anomalous, SmellScope generates a Monte Carlo null distribution by drawing $B \ge 100$ random non-shortcut feature subsets $S_b$:
+To determine whether the observed fragility is statistically anomalous, SmellScope generates a Monte Carlo null distribution by drawing $B$ random feature subsets of equal size (preregistered default $B = 50$, fallback 20 logged in `degradations`) $S_b$:
 
 $$\text{SFI}_{\text{null}, b} = \int_0^1 \text{Fragility}(S_b, \delta) \, d\delta$$
 
@@ -36,7 +36,21 @@ $$z = \frac{\text{SFI}_{\text{top}} - \mu_{\text{null}}}{\sigma_{\text{null}}}$$
 
 ## 4. Suspicion Criteria
 
-A feature is flagged as a verified shortcut if and only if all three conditions are satisfied:
-1. **Excess Fragility**: $\text{SFI}_{\text{top}} > \mu_{\text{null}} + 2\sigma_{\text{null}}$ ($z > 2.0$, or $p < 0.05$).
-2. **High Dominance Precondition**: The feature exhibits $\text{HDF} \ge 0.60$.
-3. **Controllability Risk**: The feature belongs to **Category A** (trivial attacker evasion, such as port numbers or window sizes).
+These follow `PREREGISTRATION.md` §3 and `sfi.py`. The flag is raised only if **all three** hold:
+
+1. **High dominance (HDF).** $\text{HDF} \ge 0.90$ (`sfi.hdf_high`). A missing HDF never satisfies this.
+2. **Excess fragility.** $\Delta\text{SFI} > 0$ and $z \ge 2.0$ (`sfi.z_threshold`).
+3. **Category eligibility.**
+   - Any top feature in **Category A** or **B** (identifier/metadata or host fingerprint): eligible.
+   - Only **Category C** features: flagged with the note *needs context*.
+   - Only **Category D** features (protocol mechanism): never flagged.
+
+The 0.60 HDF figure used elsewhere is an operational *triage* band (see `HEURISTICS.md`), not part of this criterion.
+
+**Features with no taxonomy entry (`UNMAPPED`)** are reported as unknown, never assigned a category. They neither make a flag eligible nor exclude it: if no top feature is in A, B or C and not all are D, the flag depends on conditions 1 and 2 alone and the UI marks the category as unknown (needs expert review). Category C features can only flag when conditions 1 and 2 hold.
+
+**Why a high HDF does not always produce a flag.** HDF says one feature nearly separates the class. The flag also needs ΔSFI > 0 and z ≥ 2: perturbing the highest-ranked features must hurt recall by more than perturbing random ones. If other features carry the same signal (redundancy) the model does not depend on the top feature, so fragility is not excess and nothing is flagged. If the evidence is only a protocol mechanism (Category D) nothing is flagged however fragile. If the held-out partition has fewer than `sfi.min_test_examples` class rows, SFI is *not evaluated* (inconclusive), not negative.
+
+**Reference cases.** `smellscope/core/reference_cases.py` builds deterministic synthetic datasets with known answers (`shortcut_eligible`, `shortcut_redundant`, `shortcut_ineligible`, `shortcut_weak`, `no_shortcut`, `low_power`), and `tests/core/test_scientific_reference.py` checks that the real audit pipeline reaches the expected decision on each. They validate the rule's behaviour on controlled inputs only; they are not evidence about real benchmark datasets. The bundled `cic2017_sample_planted` sample (HDF 1.0, z ≈ 0.5) is not flagged because its other features carry redundant signal and its validation partition is small (about 16 class rows); the rule is unchanged.
+
+**Documented deviation from the preregistration.** If the null distribution has zero variance ($\sigma_{\text{null}} < 10^{-9}$), $z$ is undefined; the implementation then treats excess fragility as satisfied when $\Delta\text{SFI} > 0.05$. The preregistration required $\sigma_{\text{null}} > 0$. This degenerate-case rule is retained and disclosed in `METHODOLOGY_CHANGELOG.md`.

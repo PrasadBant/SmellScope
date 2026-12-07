@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { App } from "../App";
 import { formatPercent, formatNumber, formatDelta } from "../utils/cn";
 
@@ -21,14 +21,13 @@ describe("SmellScope 2.1 Simplified Frontend Shell & Foundation", () => {
     expect(screen.queryByText("REMEDIATION (OPT.)")).not.toBeInTheDocument();
   });
 
-  it("renders primary 5-stage workflow navigation links", () => {
+  it("renders the seven workspace links", () => {
     render(<App />);
-    expect(screen.getByRole("link", { name: "Home" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Dataset" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Audit" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Findings" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Remediation/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Verify & Report" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Workspaces" });
+    for (const name of ["Overview", "Dataset", "Audit & Findings", "Improvement", "Verification", "Reports & History", "Settings"]) {
+      expect(within(nav).getByRole("link", { name })).toBeInTheDocument();
+    }
+    expect(within(nav).getAllByRole("link")).toHaveLength(7);
   });
 
   it("formats scientific metrics accurately", () => {
