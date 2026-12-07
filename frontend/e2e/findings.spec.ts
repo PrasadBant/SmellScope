@@ -54,3 +54,41 @@ test.describe("Findings: evidence is real and explained", () => {
     await expect(dq).not.toContainText("Not evaluated");
   });
 });
+
+test.describe("Findings: controls and honest wording", () => {
+  test("tabs, class selector and action buttons work; categories and conclusions are not invented", async ({ page, request }) => {
+    test.setTimeout(180000);
+    const seed = 400000 + Math.floor(Math.random() * 90000);
+    const start = await (await request.post("/api/v1/audits", { data: { dataset_id: "cic2017_sample_planted", classes: ["PortScan", "DDoS"], seed } })).json();
+    for (let i = 0; i < 240; i++) {
+      const st = await (await request.get(`/api/v1/audits/${start.run_id}`)).json();
+      if (st.status === "COMPLETED") break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    await page.addInitScript(({ runId }) => {
+      localStorage.setItem("smellscope_active_run", runId);
+      localStorage.setItem("smellscope_active_dataset", "cic2017_sample_planted");
+    }, { runId: start.run_id });
+    await page.goto("/findings");
+    const main = page.locator("main");
+    await expect(main.getByText("Dataset Trust & Quality Assessment")).toBeVisible({ timeout: 30000 });
+    await main.getByRole("button", { name: "DDoS", exact: true }).click();
+    await expect(main.getByText("Section 3 · Reference Baseline Performance (DDoS)")).toBeVisible();
+
+    await main.getByRole("button", { name: /2\. Class/ }).click();
+    await expect(main.getByText("Shortcut Fragility Index Decay Curve (DDoS)")).toBeVisible();
+    await main.getByRole("button", { name: /3\. Scientific/ }).click();
+    await expect(main.getByText("Per-Class Smell Severity Heatmap")).toBeVisible();
+    await expect(main.getByText(/Attack Artefact|Benign Traffic|Taxonomy Taxonomy|cyan line/)).toHaveCount(0);
+    await main.getByRole("button", { name: /4\. Recommendations/ }).click();
+    await expect(main.getByText(/preregistered shortcut rule/).first()).toBeVisible();
+    await expect(main.getByText(/cryptographic|locked test set/i)).toHaveCount(0);
+
+    await main.getByRole("button", { name: "Improve My Dataset" }).first().click();
+    await expect(page).toHaveURL(/\/improvement/);
+    await page.goBack();
+    await main.getByRole("button", { name: /2\. Class/ }).click();
+    await main.getByRole("button", { name: "Generate Final Report" }).click();
+    await expect(page).toHaveURL(/\/reports/);
+  });
+});

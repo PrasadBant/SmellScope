@@ -524,7 +524,7 @@ export const FindingsScreen: React.FC = () => {
                 <CardContent className="p-4 space-y-3">
                   <div className="grid grid-cols-2 gap-3 text-xs">
                     <div className="p-2.5 rounded-lg border border-border bg-bg-elevated">
-                      <span className="text-txt-muted block text-[10px] uppercase font-bold">Baseline Test F1</span>
+                      <span className="text-txt-muted block text-[10px] uppercase font-bold">Baseline F1 (validation)</span>
                       <strong className="text-lg text-txt-primary font-mono">
                         {classData.baseline.f1 !== null ? `${(classData.baseline.f1 * 100).toFixed(1)}%` : "N/A"}
                       </strong>
@@ -558,7 +558,7 @@ export const FindingsScreen: React.FC = () => {
                         <div className="space-y-0.5">
                           <span className="font-mono font-bold text-txt-primary">#{idx + 1} {feat}</span>
                           <span className="text-[11px] text-txt-muted block">
-                            {cat === "A" ? "Category A (Trivial Evasion / Attacker Controllable)" : "Category B (Behavioral / Semantic)"}
+                            {cat === "A" ? "Category A (attacker-controllable / environment)" : cat === "B" ? "Category B (behavioural / semantic)" : cat === "C" ? "Category C (ambiguous: flow dynamics)" : cat === "D" ? "Category D (expected to differ legitimately)" : "Unmapped: category unknown, not treated as eligible or excluded"}
                           </span>
                         </div>
                         <Badge variant={`category${cat}` as any}>CAT {cat}</Badge>
@@ -600,7 +600,7 @@ export const FindingsScreen: React.FC = () => {
                 <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
                   <span className="text-[10px] text-txt-muted font-bold uppercase block">Why It Matters</span>
                   <p className="text-txt-secondary leading-relaxed">
-                    Z-score = {classData.sfi.z !== null ? classData.sfi.z.toFixed(2) : "N/A"}. High excess fragility flags catastrophic collapse on unseen traffic.
+                    Z-score = {classData.sfi.z !== null ? classData.sfi.z.toFixed(2) : "N/A"}. Excess fragility is only meaningful relative to the Monte Carlo null; it is one condition of the flag, not a verdict.
                   </p>
                 </div>
                 <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
@@ -752,7 +752,7 @@ export const FindingsScreen: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <Card>
               <CardHeader className="py-3 px-4">
-                <CardTitle className="text-sm">Feature Importance & Taxonomy Taxonomy Matrix</CardTitle>
+                <CardTitle className="text-sm">Top Features & Taxonomy Category</CardTitle>
                 <CardDescription>
                   Evaluated for class: <strong className="text-txt-primary">{activeClass}</strong>
                 </CardDescription>
@@ -773,12 +773,14 @@ export const FindingsScreen: React.FC = () => {
 
                       const catLabel =
                         cat === "A"
-                          ? "Cat A (Environment/Port)"
+                          ? "Cat A (Attacker-controllable)"
                           : cat === "B"
-                          ? "Cat B (Attack Artefact)"
+                          ? "Cat B (Behavioural)"
                           : cat === "C"
-                          ? "Cat C (Flow Dynamics)"
-                          : "Cat D (Benign Traffic)";
+                          ? "Cat C (Ambiguous)"
+                          : cat === "D"
+                          ? "Cat D (Legitimate difference)"
+                          : "Unmapped (unknown)";
 
                       return (
                         <div
@@ -826,7 +828,7 @@ export const FindingsScreen: React.FC = () => {
                   </div>
                 )}
                 <div className="p-2.5 rounded-lg border border-border bg-bg-elevated/40 text-[11px] text-txt-muted leading-relaxed">
-                  Steep downward divergence of the cyan line relative to the baseline indicates model reliance on brittle features rather than robust packet dynamics.
+                  A recall curve that falls well below the Monte Carlo null reference suggests reliance on the perturbed feature. It is evidence to inspect, not proof of a shortcut.
                 </div>
               </CardContent>
             </Card>
@@ -844,7 +846,9 @@ export const FindingsScreen: React.FC = () => {
             <div className="p-3.5 rounded-lg border border-border bg-bg-elevated space-y-2">
               <h5 className="font-bold text-txt-primary">Dataset Trust Assessment</h5>
               <p>
-                The audit reveals that while the dataset structure is valid and the classifier achieves high accuracy on standard 60/20/20 splits, multiple attack classes exhibit strong heuristic signals and significant shortcut sensitivity on Category A features.
+                {availableClasses.filter((c: any) => c.sfi?.flag).length > 0
+                  ? `${availableClasses.filter((c: any) => c.sfi?.flag).length} of ${availableClasses.length} evaluated classes met every condition of the preregistered shortcut rule. Review those classes first.`
+                  : `No evaluated class met every condition of the preregistered shortcut rule. This is not proof that no shortcut exists: high single-feature dominance (HDF) and the other smells are triage signals to inspect, and classes with few validation examples have limited power.`}
               </p>
             </div>
 
@@ -852,8 +856,8 @@ export const FindingsScreen: React.FC = () => {
               <h5 className="font-bold text-txt-primary">Recommended Academic Actions</h5>
               <ul className="list-disc list-inside space-y-1 text-txt-muted">
                 <li>Report null-calibrated SFI and Generalisation Gap (GGI) alongside standard F1 metrics.</li>
-                <li>Avoid using Category A features (e.g. Destination Port, initial window bytes) as standalone discriminators.</li>
-                <li>Evaluate models using grouped cross-validation across capture days or subnets.</li>
+                <li>Treat Category A features (e.g. Destination Port, initial window bytes) with caution as standalone discriminators.</li>
+                <li>Where capture provenance is available, evaluate with grouped splits across capture days or subnets.</li>
               </ul>
             </div>
           </CardContent>
@@ -867,7 +871,7 @@ export const FindingsScreen: React.FC = () => {
         <div>
           <h4 className="text-sm font-bold text-txt-primary">Next Steps: Dataset Actions</h4>
           <p className="text-xs text-txt-muted mt-1 leading-relaxed">
-            Review your findings above, then proceed to the Dataset Improvement Centre to inspect prioritized, actionable repair plans, or generate your authoritative audit certificate directly.
+            Review your findings above, then proceed to the Dataset Improvement Centre to inspect prioritized, actionable repair plans, or generate the offline audit report directly.
           </p>
         </div>
 
@@ -883,7 +887,7 @@ export const FindingsScreen: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-txt-muted leading-relaxed">
-                Open the Dataset Improvement Centre to inspect intelligent repair recommendations, preview safety constraints with the Remediation Safety Monitor (RSM), apply approved corrections, and compare before/after performance on the locked test set.
+                Open the Dataset Improvement Centre to inspect intelligent repair recommendations, preview safety constraints with the Remediation Safety Monitor (RSM), apply approved corrections, and compare before/after performance on the validation partition.
               </p>
             </div>
             <Button
@@ -907,7 +911,7 @@ export const FindingsScreen: React.FC = () => {
                 <h5 className="font-bold text-sm text-txt-primary">Generate Final Audit Report</h5>
               </div>
               <p className="text-xs text-txt-muted leading-relaxed">
-                Document and certify the original benchmark dataset findings without applying experimental modifications. Generates an authoritative, self-contained offline HTML audit certificate with cryptographic fingerprints and research metrics.
+                Record the original benchmark findings without modifying the dataset. Generates a self-contained offline HTML report with the split hash and the measured diagnostics.
               </p>
             </div>
             <Button
