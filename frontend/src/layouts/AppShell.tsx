@@ -14,6 +14,7 @@ import {
   Wrench,
   BarChart2,
   Settings,
+  Menu,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { useAuditContext } from "@/stores/AuditContext";
@@ -34,7 +35,11 @@ const NAV_ICONS: Record<string, React.ReactNode> = {
 
 export const AppShell: React.FC = () => {
   const location = useLocation();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsedPref, setCollapsed] = useState(false);
+  // Below 1024px the navigation is an overlay drawer instead of a permanent column.
+  const [compact, setCompact] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const collapsed = collapsedPref && !compact;
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const { activeDatasetId, activeRunId, latestRunResult } = useAuditContext();
@@ -57,15 +62,35 @@ export const AppShell: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 1023px)");
+    const on = () => { setCompact(mq.matches); if (!mq.matches) setDrawerOpen(false); };
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  useEffect(() => setDrawerOpen(false), [location.pathname]);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setDrawerOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
+
   const activeWorkspace = workspaceFor(location.pathname);
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-bg-main text-txt-primary">
+      {compact && drawerOpen && (
+        <div className="fixed inset-0 z-30 bg-black/50" onClick={() => setDrawerOpen(false)} aria-hidden data-testid="nav-overlay" />
+      )}
       {/* Left Sidebar */}
       <aside
+        id="app-navigation"
         className={cn(
-          "flex flex-col border-r border-border bg-bg-sidebar transition-all duration-300 select-none z-30 shrink-0",
-          collapsed ? "w-16" : "w-[240px]"
+          "flex flex-col border-r border-border bg-bg-sidebar select-none z-40 shrink-0 transition-all duration-300",
+          compact
+            ? cn("fixed inset-y-0 left-0 w-[240px]", drawerOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full invisible")
+            : collapsed ? "w-16" : "w-[240px]"
         )}
       >
         {/* Brand Header */}
@@ -200,8 +225,20 @@ export const AppShell: React.FC = () => {
       {/* Main Content Workspace */}
       <div className="flex flex-1 flex-col overflow-hidden bg-bg-workspace">
         {/* Top Header */}
-        <header className="flex h-16 items-center justify-between border-b border-border px-6 bg-bg-card/80 backdrop-blur-md z-20 shrink-0">
-          <div className="flex min-w-0 items-center gap-4 overflow-x-auto py-1">
+        <header className="flex h-16 items-center justify-between border-b border-border px-3 sm:px-6 bg-bg-card/80 backdrop-blur-md z-20 shrink-0">
+          <div className="flex min-w-0 items-center gap-3 overflow-x-auto py-1">
+            {compact && (
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                aria-label="Open navigation"
+                aria-expanded={drawerOpen}
+                aria-controls="app-navigation"
+                className="shrink-0 rounded-md border border-border p-2 text-txt-secondary hover:bg-bg-elevated"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+            )}
             <WorkflowBar />
           </div>
 
@@ -229,7 +266,7 @@ export const AppShell: React.FC = () => {
         </header>
 
         {/* Content Body */}
-        <main className="flex-1 overflow-y-auto p-6 scrollbar-thin">
+        <main className="flex-1 overflow-y-auto p-3 sm:p-6 scrollbar-thin">
           {activeWorkspace && activeWorkspace.tabs.length > 1 && (
             <div role="tablist" aria-label={activeWorkspace.name} className="mb-4 flex gap-1 border-b border-border">
               {activeWorkspace.tabs.map((t) => {
@@ -260,7 +297,7 @@ export const AppShell: React.FC = () => {
         </main>
 
         {/* Scientific Disclaimer Footer Banner */}
-        <footer className="border-t border-border bg-bg-card/95 px-6 py-2 text-[11px] text-txt-muted flex items-center justify-between shrink-0">
+        <footer className="border-t border-border bg-bg-card/95 px-3 sm:px-6 py-2 text-[11px] text-txt-muted flex flex-wrap items-center justify-between gap-x-4 gap-y-1 shrink-0">
           <div className="flex items-center gap-2">
             <ShieldAlert className="h-3.5 w-3.5 text-accent-secondary shrink-0" />
             <span>

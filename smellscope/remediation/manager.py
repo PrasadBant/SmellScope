@@ -1549,6 +1549,12 @@ def get_dataset_comparison(
         else:
             worsened.append(f"{label} ({d:+.1f})")
 
+    # The comparison is on the validation partition during development; only the explicit final
+    # evaluation scores the locked test. The wording must say which one was measured.
+    eval_part = ml_rebenchmark.get("evaluation_partition") or ml_rebenchmark.get("before", {}).get("evaluation_partition")
+    part_label = "Locked-test" if eval_part == "test" else "Validation"
+    part_phrase = "locked test" if eval_part == "test" else "validation"
+
     modified_anything = bool(applied_transformations)
     if same_view or not modified_anything:
         verdict_type = "NO_CHANGE"
@@ -1564,7 +1570,7 @@ def get_dataset_comparison(
             verdict_type = "NO_MEASURABLE_CHANGE"
         parts = []
         if acc_before is not None and acc_after is not None:
-            parts.append(f"Locked-test accuracy {acc_before:.1%} -> {acc_after:.1%} ({acc_after - acc_before:+.1%})")
+            parts.append(f"{part_label} accuracy {acc_before:.1%} -> {acc_after:.1%} ({acc_after - acc_before:+.1%})")
         if f1_before is not None and f1_after is not None:
             parts.append(f"macro F1 {f1_before:.3f} -> {f1_after:.3f}")
         parts.append("improved: " + (", ".join(improved) or "none"))
@@ -1577,7 +1583,7 @@ def get_dataset_comparison(
     for tag, a_ in (("original", acc_before), ("corrected", acc_after)):
         if a_ is not None and a_ >= 0.999:
             notes.append(
-                f"The {tag} model reaches ~100% locked-test accuracy; this warrants investigation (leakage, "
+                f"The {tag} model reaches ~100% {part_phrase} accuracy; this warrants investigation (leakage, "
                 "duplicate or trivially separable classes) rather than being treated as evidence of quality."
             )
     if acc_before is not None and acc_after is not None and acc_after < acc_before - 0.01:
@@ -1595,9 +1601,9 @@ def get_dataset_comparison(
         "problems_corrected": [t["problem"] for t in applied_transformations],
         "problems_remaining": [
             "Issues not covered by the selected repairs may remain in the corrected view; review the re-audit findings.",
-            "The locked test partition is deliberately untouched, so test-side artifacts (if any) are not removed.",
+            ("The locked test partition is deliberately untouched, so test-side artifacts (if any) are not removed." if eval_part == "test" else "The locked test partition was not read for this comparison; it is scored only by the final evaluation."),
         ] + notes,
-        "what_this_proves": "Shows measured differences between the original and corrected training views evaluated on the same locked test rows.",
+        "what_this_proves": "Shows measured differences between the original and corrected training views evaluated on the same " + part_phrase + " rows.",
         "what_this_does_not_prove": "Does not prove the corrected dataset is better in general, nor generalisation to unseen traffic or attacks; results come from one split and one seed.",
     }
 

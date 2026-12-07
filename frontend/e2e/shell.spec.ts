@@ -112,3 +112,27 @@ test("settings: detail level persists across reload", async ({ page }) => {
   await expect(page.getByRole("radio", { name: "basic" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText(/no telemetry/i)).toBeVisible();
 });
+
+test("narrow screens: navigation is an overlay drawer that opens, navigates and closes", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const nav = page.locator("#app-navigation");
+  await expect(nav).toBeHidden();
+  // The page itself never scrolls sideways at this width.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(nav).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(nav).toBeHidden();
+
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.getByRole("link", { name: "Dataset" }).click();
+  await expect(page).toHaveURL(/\/dataset/);
+  await expect(nav).toBeHidden();
+
+  // At desktop width the drawer button is gone and the sidebar is permanent.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole("button", { name: "Open navigation" })).toHaveCount(0);
+  await expect(nav).toBeVisible();
+});
