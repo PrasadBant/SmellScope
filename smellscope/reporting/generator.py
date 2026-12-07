@@ -348,6 +348,13 @@ def generate_offline_html_report(
         </div>
         """
 
+    _raw, _loaded = dataset_meta.get("n_rows_raw"), dataset_meta.get("n_rows_loaded")
+    _cap = (dataset_meta.get("subsample") or {}).get("max_rows_per_class")
+    rows_note = (
+        f" (of {_raw:,} in the file; at most {_cap:,} per class, seeded sample)"
+        if isinstance(_raw, int) and isinstance(_loaded, int) and _raw > _loaded
+        else ""
+    )
     html_content = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -524,7 +531,7 @@ def generate_offline_html_report(
       </div>
       <div class="card">
         <div class="metric-val">{dataset_meta.get('n_rows_loaded', 0):,}</div>
-        <div class="metric-lbl">Total Sample Rows</div>
+        <div class="metric-lbl">Rows Analysed{rows_note}</div>
       </div>
       <div class="card">
         <div class="metric-val">{runtime_meta.get('total_seconds', 0.0):.1f}s</div>

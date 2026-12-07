@@ -201,6 +201,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ activeClass, activeDim
           {typeof run?.dataset?.n_rows_loaded === "number" ? `${run.dataset.n_rows_loaded.toLocaleString()} rows` : "—"}
         </p>
         <span className="text-[11px] text-txt-muted">
+          {run?.dataset && typeof run.dataset.n_rows_raw === "number" && run.dataset.n_rows_raw > run.dataset.n_rows_loaded
+            ? `Sampled from ${run.dataset.n_rows_raw.toLocaleString()} rows (max ${(run.dataset.subsample?.max_rows_per_class ?? 0).toLocaleString()} per class). `
+            : ""}
           {run?.dataset ? (degraded > 0 ? `${degraded} warning(s) or degradation(s) recorded in this run` : "No errors or degradations recorded in this run") : "Not evaluated"}
         </span>
       </Card>

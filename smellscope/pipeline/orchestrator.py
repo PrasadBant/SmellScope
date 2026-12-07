@@ -286,6 +286,7 @@ def run_audit(
             "source_basename": meta_meta.get("source_basename", "in_memory_dataset"),
             "sha256": meta_meta.get("sha256", "unknown"),
             "n_rows_loaded": len(df),
+            "n_rows_raw": meta_meta.get("n_rows_raw"),
             "label_col": label_col,
             "benign_label": benign_label,
             "class_counts": meta_meta.get("class_counts", {}),

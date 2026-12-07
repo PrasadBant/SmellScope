@@ -280,6 +280,8 @@ export interface RunResult {
     source_basename: string;
     sha256: string;
     n_rows_loaded: number;
+    n_rows_raw?: number | null;
+    subsample?: { max_rows_per_class?: number; seed?: number };
     label_col: string;
     benign_label: string;
     class_counts: Record<string, number>;
