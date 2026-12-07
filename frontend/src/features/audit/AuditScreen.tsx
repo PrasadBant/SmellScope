@@ -13,6 +13,7 @@ import { SfiStep } from "./SfiStep";
 import { GgiStep } from "./GgiStep";
 import { LogsStep } from "./LogsStep";
 import { AuditSubStep } from "./shared";
+import { useRequestGuard, isAbortError } from "@/hooks/useRequestGuard";
 
 
 
@@ -34,12 +35,16 @@ export const AuditScreen: React.FC = () => {
   const [currentStep, setCurrentStep] = useState<AuditSubStep>("4_HEURISTICS");
   const [auditRunning, setAuditRunning] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const pollRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
   const runIdRef = React.useRef<string | null>(null);
+  const pollGuard = useRequestGuard();
+  const resumeGuard = useRequestGuard();
+  const logsGuard = useRequestGuard();
+  const datasetRef = React.useRef<string | null>(activeDatasetId);
+  datasetRef.current = activeDatasetId;
   const [cancelledNotice, setCancelledNotice] = useState<string | null>(null);
 
-  // Stop polling if the screen unmounts mid-run (the backend job continues; history shows its state).
-  useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
+  // Leaving the screen stops *watching* the run (the guard aborts on unmount); the backend job continues and
+  // History shows its state. Returning, or reloading the page, resumes watching an unfinished run (see below).
 
   const handleCancelAudit = async () => {
     if (!runIdRef.current) return;
@@ -87,12 +92,86 @@ export const AuditScreen: React.FC = () => {
 
   // Fetch structured execution logs
   useEffect(() => {
+    setAuditLogs([]);
     if (latestRunResult?.run_id) {
-      api.getAuditLogs(latestRunResult.run_id)
-        .then(setAuditLogs)
+      const ticket = logsGuard();
+      api.getAuditLogs(latestRunResult.run_id, ticket.signal)
+        .then((rows) => { if (ticket.isCurrent()) setAuditLogs(rows); })
         .catch(() => {});
     }
   }, [latestRunResult?.run_id, currentStep]);
+
+  /**
+   * Watch one run until it reaches a terminal state. Polls sequentially (a slow reply can never overlap the next
+   * poll), and only the newest watcher may publish: starting another run, switching dataset or leaving the screen
+   * supersedes it. A run is published only if it is still the run the user is looking at, so a late COMPLETED for a
+   * run that was replaced, or one whose dataset was switched away, is never shown. A CANCELLED run has no results.
+   */
+  const trackRun = async (runId: string, datasetId: string | null) => {
+    const ticket = pollGuard();
+    const stillWanted = () =>
+      ticket.isCurrent() && runIdRef.current === runId && datasetRef.current === datasetId;
+    setAuditRunning(true);
+    try {
+      while (stillWanted()) {
+        const st = await api.getAuditStatus(runId, ticket.signal);
+        if (!stillWanted()) return;
+        setAuditProgress({
+          status: st.status as any,
+          step: st.current_step,
+          total: st.total_steps,
+          percent: st.progress_percent,
+          currentClass: st.current_class || "Processing",
+          elapsed: st.elapsed_seconds,
+        });
+        if (st.status === "COMPLETED") {
+          const results = await api.getAuditResults(runId, ticket.signal);
+          if (stillWanted() && results.run_id === runId) setLatestRunResult(results);
+          break;
+        }
+        if (st.status === "FAILED") {
+          setErrorMsg(st.error_message || "Audit execution failed");
+          break;
+        }
+        if (st.status === "CANCELLED") {
+          setCancelling(false);
+          setCancelledNotice("Audit cancelled. No results were produced for this run; run it again to get a result.");
+          break;
+        }
+        await new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, 700);
+          ticket.signal.addEventListener("abort", () => { clearTimeout(t); resolve(); }, { once: true });
+        });
+      }
+    } catch (err: any) {
+      if (stillWanted() && !isAbortError(err)) setErrorMsg(err.message);
+    } finally {
+      if (ticket.isCurrent()) setAuditRunning(false);
+    }
+  };
+
+  // Reload or return during execution: resume watching an unfinished run of the selected dataset.
+  useEffect(() => {
+    if (!activeDatasetId || auditRunning) return;
+    const ticket = resumeGuard();
+    api.listAudits(ticket.signal).then((list) => {
+      if (!ticket.isCurrent()) return;
+      const live = list.find((a) => a.dataset_id === activeDatasetId && (a.status === "RUNNING" || a.status === "QUEUED"));
+      if (live && !runIdRef.current) {
+        runIdRef.current = live.run_id;
+        setActiveRunId(live.run_id);
+        void trackRun(live.run_id, activeDatasetId);
+      }
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDatasetId]);
+
+  // Switching dataset abandons the old watcher and its run identity.
+  useEffect(() => {
+    runIdRef.current = null;
+    setAuditRunning(false);
+    setCancelledNotice(null);
+  }, [activeDatasetId]);
 
   const handleLaunchAudit = async () => {
     if (!activeDatasetId) return;
@@ -119,43 +198,7 @@ export const AuditScreen: React.FC = () => {
       const runId = startRes.run_id;
       runIdRef.current = runId;
       setActiveRunId(runId);
-
-      // Poll audit status until completion
-      if (pollRef.current) clearInterval(pollRef.current);
-      const pollInterval = setInterval(async () => {
-        try {
-          const st = await api.getAuditStatus(runId);
-          setAuditProgress({
-            status: st.status as any,
-            step: st.current_step,
-            total: st.total_steps,
-            percent: st.progress_percent,
-            currentClass: st.current_class || "Processing",
-            elapsed: st.elapsed_seconds,
-          });
-
-          if (st.status === "COMPLETED") {
-            clearInterval(pollInterval);
-            setAuditRunning(false);
-            const results = await api.getAuditResults(runId);
-            setLatestRunResult(results);
-          } else if (st.status === "FAILED") {
-            clearInterval(pollInterval);
-            setAuditRunning(false);
-            setErrorMsg(st.error_message || "Audit execution failed");
-          } else if (st.status === "CANCELLED") {
-            clearInterval(pollInterval);
-            setAuditRunning(false);
-            setCancelling(false);
-            setCancelledNotice("Audit cancelled. No results were produced for this run; run it again to get a result.");
-          }
-        } catch (pollErr: any) {
-          clearInterval(pollInterval);
-          setAuditRunning(false);
-          setErrorMsg(pollErr.message);
-        }
-      }, 700);
-      pollRef.current = pollInterval;
+      void trackRun(runId, activeDatasetId);
     } catch (err: any) {
       setAuditRunning(false);
       setErrorMsg(err.message || "Failed to start audit");

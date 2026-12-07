@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useAuditContext } from "@/stores/AuditContext";
 import { api } from "@/api/client";
+import { useRequestGuard, isAbortError } from "@/hooks/useRequestGuard";
 import { RsmSafetyCheck, RsmSafetyRecord, canApplyPlan } from "@/components/rsm/RsmSafetyCheck";
 import { RemediationPreview, ViewsResponse } from "@/types/api";
 
@@ -45,18 +46,21 @@ export const RemediationScreen: React.FC = () => {
   const [warningAck, setWarningAck] = useState(false);
 
   // Load active view state
+  const viewsGuard = useRequestGuard();
   useEffect(() => {
+    setViewsData(null);
     if (activeRunId) {
       loadViews(activeRunId);
     }
   }, [activeRunId]);
 
   const loadViews = async (runId: string) => {
+    const ticket = viewsGuard();
     try {
-      const v = await api.getRemediationViews(runId);
-      setViewsData(v);
+      const v = await api.getRemediationViews(runId, ticket.signal);
+      if (ticket.isCurrent()) setViewsData(v);
     } catch (err: any) {
-      console.error("Failed to load views:", err);
+      if (!isAbortError(err)) console.error("Failed to load views:", err);
     }
   };
 

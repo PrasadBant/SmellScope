@@ -74,12 +74,13 @@ export const api = {
   getHealth: () => request<HealthResponse>("/health"),
 
   // Datasets
-  listDatasets: () => request<DatasetItem[]>("/datasets"),
-  getDatasetMetadata: (id: string) => request<DatasetMetadata>(`/datasets/${id}`),
-  getDatasetProfile: (id: string) => request<DatasetProfile>(`/datasets/${id}/profile`),
-  getDatasetPreview: (id: string, limit = 50) => request<DatasetPreview>(`/datasets/${id}/preview?limit=${limit}`),
-  validateDataset: (id: string, req: { label_col: string; benign_label: string; max_rows_per_class?: number; seed?: number }) =>
+  listDatasets: (signal?: AbortSignal) => request<DatasetItem[]>("/datasets", { signal }),
+  getDatasetMetadata: (id: string, signal?: AbortSignal) => request<DatasetMetadata>(`/datasets/${id}`, { signal }),
+  getDatasetProfile: (id: string, signal?: AbortSignal) => request<DatasetProfile>(`/datasets/${id}/profile`, { signal }),
+  getDatasetPreview: (id: string, limit = 50, signal?: AbortSignal) => request<DatasetPreview>(`/datasets/${id}/preview?limit=${limit}`, { signal }),
+  validateDataset: (id: string, req: { label_col: string; benign_label: string; max_rows_per_class?: number; seed?: number }, signal?: AbortSignal) =>
     request<DatasetValidateResponse>(`/datasets/${id}/validate`, {
+      signal,
       method: "POST",
       body: JSON.stringify(req),
     }),
@@ -116,13 +117,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify(req),
     }),
-  listAudits: () => request<AuditStatus[]>("/audits"),
+  listAudits: (signal?: AbortSignal) => request<AuditStatus[]>("/audits", { signal }),
   cancelAudit: (runId: string) => request<AuditStatus>(`/audits/${runId}/cancel`, { method: "POST" }),
-  getAuditStatus: (runId: string) => request<AuditStatus>(`/audits/${runId}`),
-  getAuditResults: (runId: string) => request<RunResult>(`/audits/${runId}/results`),
+  getAuditStatus: (runId: string, signal?: AbortSignal) => request<AuditStatus>(`/audits/${runId}`, { signal }),
+  getAuditResults: (runId: string, signal?: AbortSignal) => request<RunResult>(`/audits/${runId}/results`, { signal }),
   getClassDiagnostics: (runId: string, classId: string) =>
     request<any>(`/audits/${runId}/classes/${classId}/diagnostics`),
-  getAuditLogs: (runId: string) => request<AuditLogEntry[]>(`/audits/${runId}/logs`),
+  getAuditLogs: (runId: string, signal?: AbortSignal) => request<AuditLogEntry[]>(`/audits/${runId}/logs`, { signal }),
   getFragilityGrid: (runId: string, cls: string, features: [string, string]) =>
     request<FragilityGridResponse>(`/audits/${runId}/fragility-grid`, {
       method: "POST",
@@ -140,13 +141,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ preview_id: previewId, approval, plan_hash: planHash }),
     }),
-  getRemediationViews: (runId: string) => request<ViewsResponse>(`/audits/${runId}/views`),
+  getRemediationViews: (runId: string, signal?: AbortSignal) => request<ViewsResponse>(`/audits/${runId}/views`, { signal }),
   rollback: (runId: string, targetEntryId: string) =>
     request<{ restored_view: any; message: string; integrity_verified: boolean }>(`/audits/${runId}/rollback`, {
       method: "POST",
       body: JSON.stringify({ target_entry_id: targetEntryId }),
     }),
-  getFinalEvaluations: (runId: string) => request<any>(`/audits/${runId}/final-evaluation`),
+  getFinalEvaluations: (runId: string, signal?: AbortSignal) => request<any>(`/audits/${runId}/final-evaluation`, { signal }),
   runFinalEvaluation: (runId: string, body: { target_class?: string | null; new_protocol?: boolean; replicate?: boolean } = {}) =>
     request<any>(`/audits/${runId}/final-evaluation`, { method: "POST", body: JSON.stringify(body) }),
   rebenchmark: (runId: string, targetClass?: string) =>
@@ -166,10 +167,10 @@ export const api = {
   getPublishedValues: () => request<{ benchmarks: Record<string, any> }>("/benchmarks/published-values"),
 
   // Improvement Centre
-  getRecommendations: (runId: string) =>
-    request<{ run_id: string; recommendations: any[]; generated_at: string }>(`/audits/${runId}/recommendations`),
+  getRecommendations: (runId: string, signal?: AbortSignal) =>
+    request<{ run_id: string; recommendations: any[]; generated_at: string }>(`/audits/${runId}/recommendations`, { signal }),
 
-  getDatasetScores: (runId: string) => request<any>(`/audits/${runId}/scores`),
+  getDatasetScores: (runId: string, signal?: AbortSignal) => request<any>(`/audits/${runId}/scores`, { signal }),
 
   createRepairPlanPreview: (runId: string, selectedRecs: any[]) =>
     request<any>(`/audits/${runId}/repair-plan/preview`, {
@@ -184,8 +185,8 @@ export const api = {
     }),
   getRsmRecords: (runId: string) => request<{ run_id: string; records: any[] }>(`/audits/${runId}/rsm-records`),
 
-  getDatasetComparison: (runId: string, targetClass?: string) =>
-    request<any>(`/audits/${runId}/comparison${targetClass ? `?target_class=${encodeURIComponent(targetClass)}` : ""}`),
+  getDatasetComparison: (runId: string, targetClass?: string, signal?: AbortSignal) =>
+    request<any>(`/audits/${runId}/comparison${targetClass ? `?target_class=${encodeURIComponent(targetClass)}` : ""}`, { signal }),
 
   getDownloadUrl: (runId: string) => `${BASE_URL}/audits/${runId}/export/dataset`,
 

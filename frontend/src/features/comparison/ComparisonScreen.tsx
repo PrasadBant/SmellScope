@@ -18,6 +18,7 @@ import { InterpretationCard } from "./InterpretationCard";
 import { SaveModelDialog } from "./SaveModelDialog";
 import { ModelRegistryDialog } from "./ModelRegistryDialog";
 import { ComparisonData } from "./shared";
+import { useRequestGuard, isAbortError } from "@/hooks/useRequestGuard";
 
 
 
@@ -101,21 +102,25 @@ export const ComparisonScreen: React.FC = () => {
     }
   };
 
+  const compareGuard = useRequestGuard();
   useEffect(() => {
     if (isHydrating && !latestRunResult) return;
+    setData(null); // a different run or view must never show the previous comparison
     if (!activeRunId) return;
+    const ticket = compareGuard();
     setLoading(true);
     setNotAvailable(false);
     api
-      .getDatasetComparison(activeRunId)
-      .then((res) => setData(res as ComparisonData))
+      .getDatasetComparison(activeRunId, undefined, ticket.signal)
+      .then((res) => { if (ticket.isCurrent()) setData(res as ComparisonData); })
       .catch((e: any) => {
+        if (!ticket.isCurrent() || isAbortError(e)) return;
         if (e.message?.includes("404") || e.message?.includes("not found") || e.message?.includes("No corrected")) {
           setNotAvailable(true);
         }
       })
-      .finally(() => setLoading(false));
-  }, [activeRunId, isHydrating, latestRunResult]);
+      .finally(() => { if (ticket.isCurrent()) setLoading(false); });
+  }, [activeRunId, isHydrating, latestRunResult, compareGuard]);
 
   if (isHydrating && !latestRunResult) {
     return (

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Lock, RefreshCw } from "lucide-react";
 import { api } from "@/api/client";
+import { useRequestGuard, isAbortError } from "@/hooks/useRequestGuard";
 import { Button } from "@/components/ui/Button";
 
 const METRICS: { key: string; label: string }[] = [
@@ -32,18 +33,21 @@ export const FinalEvaluationPanel: React.FC<{ runId: string }> = ({ runId }) => 
   const [error, setError] = useState<string | null>(null);
   const [needsNewProtocol, setNeedsNewProtocol] = useState(false);
 
+  const guard = useRequestGuard();
   const refresh = useCallback(async () => {
+    const ticket = guard();
     try {
-      const res = await api.getFinalEvaluations(runId);
-      setProtocols(res.protocols ?? []);
+      const res = await api.getFinalEvaluations(runId, ticket.signal);
+      if (ticket.isCurrent()) setProtocols(res.protocols ?? []);
     } catch (e: any) {
-      setError(e.message);
+      if (ticket.isCurrent() && !isAbortError(e)) setError(e.message);
     } finally {
-      setLoaded(true);
+      if (ticket.isCurrent()) setLoaded(true);
     }
-  }, [runId]);
+  }, [runId, guard]);
 
   useEffect(() => {
+    setProtocols([]);
     setLoaded(false);
     setNeedsNewProtocol(false);
     setError(null);

@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { useAuditContext } from "@/stores/AuditContext";
 import { RsmSafetyCheck, RsmSafetyRecord, canApplyPlan } from "@/components/rsm/RsmSafetyCheck";
 import { api } from "@/api/client";
+import { useRequestGuard, isAbortError } from "@/hooks/useRequestGuard";
 import { cn } from "@/utils/cn";
 
 type Rec = {
@@ -91,21 +92,26 @@ export const ImprovementScreen: React.FC = () => {
   const [applyLoading, setApplyLoading] = useState(false);
   const [applySuccess, setApplySuccess] = useState<any | null>(null);
 
+  const recsGuard = useRequestGuard();
   const fetchRecs = useCallback(async () => {
     if (!activeRunId) return;
+    const ticket = recsGuard();
     setLoading(true);
     setError(null);
     try {
-      const res = await api.getRecommendations(activeRunId);
-      setRecs(res.recommendations || []);
+      const res = await api.getRecommendations(activeRunId, ticket.signal);
+      if (ticket.isCurrent()) setRecs(res.recommendations || []);
     } catch (e: any) {
-      setError(e.message || "Failed to load recommendations.");
+      if (ticket.isCurrent() && !isAbortError(e)) setError(e.message || "Failed to load recommendations.");
     } finally {
-      setLoading(false);
+      if (ticket.isCurrent()) setLoading(false);
     }
-  }, [activeRunId]);
+  }, [activeRunId, recsGuard]);
 
   useEffect(() => {
+    // Recommendations, selections and any preview belong to one run; drop them as soon as the run changes.
+    setRecs([]);
+    setSelectedIds(new Set());
     if (!isHydrating && activeRunId) {
       fetchRecs();
     }
