@@ -204,7 +204,7 @@ cd frontend
 npm run typecheck
 npm test
 
-# Browser end-to-end tests (30 tests). Playwright builds nothing: run `npm run build` first.
+# Browser end-to-end tests (38 tests). Playwright builds nothing: run `npm run build` first.
 # It starts its own isolated server on port 8765 with temporary storage, so it never touches ./runs.
 npm run build
 npx playwright test

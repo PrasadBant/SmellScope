@@ -28,7 +28,7 @@
 - **HDF:** Single-feature Random Forests achieve expected F1 = 1.00 on strongly separating features.
 - **PDD & TC:** KMeans elbow chord-distance algorithm correctly captures intra-cluster density and traffic collapse (diff $\le 0.05$).
 
-**Conclusion:** All computable heuristic measures meet the target reproduction criterion of $|\Delta| \le 0.10$.
+**Conclusion:** All computable heuristic measures meet the +/-0.10 target **on synthetic stand-ins** (see section 3); this is not a reproduction of the published values.
 
 ## 3. What kind of evidence this is (read before citing)
 
@@ -41,4 +41,4 @@ Four different claims are easy to confuse; this experiment supports only the sec
 | Comparison against published benchmark values | **No.** The "Published" column is quoted from the literature, but the "Reimplemented" column was not computed on the same data, so a small difference shows the generator was tuned to the published numbers, not that the heuristics reproduce them. |
 | Independent reproduction on the real benchmarks | **No.** The original CIC-IDS-2017 and UNSW-NB15 files were not available; nothing in this repository was run on them. |
 
-Consequently the statement "all computable heuristic measures meet the reproduction target" above is a statement about synthetic stand-ins and must not be read as confirming the published values. Pass/fail against the +/-0.10 target is partly circular for the same reason. Any claim of benchmark reproduction requires rerunning `experiments/e1_reproduction.py` on the original CSVs and recording the dataset hashes.
+Pass/fail against the +/-0.10 target is therefore partly circular. Any claim of benchmark reproduction requires rerunning `experiments/e1_reproduction.py` on the original CSVs and recording the dataset hashes.
