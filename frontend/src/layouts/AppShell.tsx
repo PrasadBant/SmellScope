@@ -37,7 +37,7 @@ export const AppShell: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
   const [showHelpModal, setShowHelpModal] = useState(false);
-  const { activeDatasetId, activeRunId, latestRunResult, viewMode, setViewMode } = useAuditContext();
+  const { activeDatasetId, activeRunId, latestRunResult } = useAuditContext();
 
   useEffect(() => {
     let mounted = true;
@@ -201,37 +201,11 @@ export const AppShell: React.FC = () => {
       <div className="flex flex-1 flex-col overflow-hidden bg-bg-workspace">
         {/* Top Header */}
         <header className="flex h-16 items-center justify-between border-b border-border px-6 bg-bg-card/80 backdrop-blur-md z-20 shrink-0">
-          <div className="flex items-center gap-4 overflow-x-auto py-1">
+          <div className="flex min-w-0 items-center gap-4 overflow-x-auto py-1">
             <WorkflowBar />
           </div>
 
           <div className="flex items-center gap-3">
-            {/* View Mode Toggle */}
-            <div className="hidden sm:flex rounded-lg border border-border bg-bg-card p-0.5 text-xs">
-              <button
-                onClick={() => setViewMode("basic")}
-                className={cn(
-                  "px-2.5 py-1 rounded text-xs transition-all",
-                  viewMode === "basic"
-                    ? "bg-accent-primary text-white font-bold shadow-sm"
-                    : "text-txt-muted hover:text-txt-primary"
-                )}
-              >
-                Basic
-              </button>
-              <button
-                onClick={() => setViewMode("advanced")}
-                className={cn(
-                  "px-2.5 py-1 rounded text-xs transition-all",
-                  viewMode === "advanced"
-                    ? "bg-accent-primary text-white font-bold shadow-sm"
-                    : "text-txt-muted hover:text-txt-primary"
-                )}
-              >
-                Advanced
-              </button>
-            </div>
-
             {/* Split Hash Badge */}
             {latestRunResult && (
               <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-bg-elevated border border-border text-[11px] font-mono text-txt-muted">
@@ -242,12 +216,6 @@ export const AppShell: React.FC = () => {
                 </span>
               </div>
             )}
-
-            {/* Scientific Auditor Notice */}
-            <div className="hidden lg:flex items-center gap-2 rounded-full border border-accent-primary/25 bg-accent-primary/10 px-3 py-1 text-xs text-accent-secondary">
-              <Activity className="h-3.5 w-3.5 text-accent-secondary shrink-0" />
-              <span className="font-medium">Scientific Auditor · NIDS Benchmark Trust</span>
-            </div>
 
             {/* Help Button */}
             <button
@@ -300,8 +268,8 @@ export const AppShell: React.FC = () => {
               intrusion detection system.
             </span>
           </div>
-          <span className="hidden sm:inline font-mono text-[10px] text-txt-muted">
-            Local-First Execution · Cryptographic Lineage · Zero Remote Telemetry
+          <span className="hidden md:inline whitespace-nowrap font-mono text-[10px] text-txt-muted">
+            Scientific Auditor · NIDS Benchmark Trust · Local-First · Zero Remote Telemetry
           </span>
         </footer>
       </div>

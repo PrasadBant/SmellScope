@@ -279,7 +279,7 @@ export const AuditScreen: React.FC = () => {
                 {latestRunResult ? "Scientific Audit Active" : "Run Scientific Audit on Dataset"}
               </h3>
               <p className="text-xs text-txt-muted">
-                Stratified 60/20/20 evaluation, 5 heuristic smell calculations, and Monte Carlo null calibration (N=100 draws).
+                Stratified 60/20/20 evaluation, 5 heuristic smell calculations, and Monte Carlo null calibration (draw count is recorded per class in the SFI results).
               </p>
             </div>
 
@@ -880,7 +880,7 @@ export const AuditScreen: React.FC = () => {
             <MetricCard
               title="Null Mean Fragility"
               value={classData.sfi.sfi_null_mean !== null ? classData.sfi.sfi_null_mean.toFixed(3) : "N/A"}
-              subtitle={`z-score: ${classData.sfi.z !== null ? classData.sfi.z.toFixed(2) : "N/A"} (N=100 draws)`}
+              subtitle={`z-score: ${classData.sfi.z !== null ? classData.sfi.z.toFixed(2) : "N/A"} (${classData.sfi.n_null_draws ?? "?"} null draws)`}
               evidenceType="synthetic"
               icon={<Layers className="h-4 w-4 text-accent-secondary" />}
             />

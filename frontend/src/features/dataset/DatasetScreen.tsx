@@ -918,7 +918,7 @@ export const DatasetScreen: React.FC = () => {
                 <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
                   <span className="font-bold text-txt-primary block">Validation Partition (20%)</span>
                   <p className="text-[11px] text-txt-muted leading-relaxed">
-                    Used for hyperparameter verification and Monte Carlo null calibration (N=100 draws) without compromising test isolation.
+                    Used for hyperparameter verification and Monte Carlo null calibration without compromising test isolation.
                   </p>
                 </div>
                 <div className="p-3 rounded-lg border border-status-success/40 bg-status-success/5 space-y-1">
