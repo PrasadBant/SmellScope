@@ -44,6 +44,32 @@ def _sanitize_floats(obj: Any) -> Any:
     return obj
 
 
+def _atomic_write_json(path: Path, payload: Any) -> None:
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)  # readers see the old file or the complete new one, never a partial write
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def persist_run(run_id: str, result: Dict[str, Any], split: Dict[str, Any]) -> Path:
+    """Write a completed run to ``<SMELLSCOPE_HOME>/<run_id>/``.
+
+    The split manifest is written first and ``results.json`` last: the presence of ``results.json``
+    is the marker that the run is complete, so an interrupted write can never restore as a finished run.
+    """
+    runs_dir = Path(os.environ.get("SMELLSCOPE_HOME", "./runs")) / run_id
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    _atomic_write_json(runs_dir / "split_manifest.json", split)
+    _atomic_write_json(runs_dir / "results.json", result)
+    return runs_dir
+
+
 def run_audit(
     ds: Dict[str, Any],
     classes: Optional[List[str]] = None,
@@ -298,14 +324,5 @@ def run_audit(
     if not persist:
         return sanitized_result
 
-    # Persist locally in runs/<run_id>/
-    runs_dir = Path(os.environ.get("SMELLSCOPE_HOME", "./runs")) / run_id
-    runs_dir.mkdir(parents=True, exist_ok=True)
-
-    with open(runs_dir / "results.json", "w", encoding="utf-8") as f:
-        json.dump(sanitized_result, f, indent=2)
-
-    with open(runs_dir / "split_manifest.json", "w", encoding="utf-8") as f:
-        json.dump(split, f, indent=2)
-
+    persist_run(run_id, sanitized_result, split)
     return sanitized_result

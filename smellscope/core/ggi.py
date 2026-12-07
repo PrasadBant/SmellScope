@@ -1,4 +1,5 @@
 """Generalisation Gap Index (GGI) and Local Overfitting Ratio (LOR)."""
+from smellscope.core.cancellation import check_cancelled
 from typing import Any, Optional
 import numpy as np
 import pandas as pd
@@ -106,6 +107,7 @@ def compute_ggi(
     random_f1s = []
     skipped_random = 0
     for tr_idx, te_idx in skf.split(X, y):
+        check_cancelled()
         if y[te_idx].sum() == 0:
             skipped_random += 1  # F1 of the attack class is undefined without a positive example
             continue
@@ -125,6 +127,7 @@ def compute_ggi(
     gkf = GroupKFold(n_splits=n_groups)
     grouped_f1s = []
     for tr_idx, te_idx in gkf.split(X, y, groups=groups):
+        check_cancelled()
         # Verify both classes present in train
         if len(np.unique(y[tr_idx])) < 2 or y[te_idx].sum() == 0:
             continue  # nothing to learn from, or no attack example held out: F1 would be undefined

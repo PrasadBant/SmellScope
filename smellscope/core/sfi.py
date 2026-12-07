@@ -1,4 +1,5 @@
 """Shortcut Fragility Index (SFI) and fragility grid analysis."""
+from smellscope.core.cancellation import check_cancelled
 from typing import Any, Optional
 import numpy as np
 import pandas as pd
@@ -183,6 +184,7 @@ def compute_sfi(
     null_curve_per_delta: dict[float, list[float]] = {d: [] for d in deltas}
 
     for draw_idx in range(n_null):
+        check_cancelled()  # a Monte Carlo run can take seconds per class: stop between draws
         null_feat_indices = list(rng.choice(non_top_indices, size=min(k, len(non_top_indices)), replace=False))
         r_deltas_null = []
         for delta in deltas:

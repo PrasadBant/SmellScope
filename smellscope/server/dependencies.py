@@ -26,6 +26,8 @@ from smellscope.api import (
     rollback,
     run_audit,
 )
+from smellscope.core.cancellation import OperationCancelled, cancel_scope, check_cancelled
+from smellscope.pipeline.orchestrator import persist_run
 from smellscope.evaluation.final import FinalEvaluationStore, build_spec as build_final_spec, partition_scope, run_final_evaluation
 from smellscope.remediation.recommender import generate_repair_recommendations
 from smellscope.remediation.manager import (
@@ -163,8 +165,17 @@ class AuditJob:
         self.request_key: Optional[str] = None
 
 
-class AuditCancelled(Exception):
-    """Raised inside a running audit when cancellation was requested."""
+AuditCancelled = OperationCancelled  # raised at a safe point inside a running audit
+
+# Allowed job state transitions. Terminal states never change: a cancelled, failed or completed run
+# cannot be revived or overwritten by a late worker.
+_TRANSITIONS = {
+    "QUEUED": {"RUNNING", "CANCELLED", "FAILED"},
+    "RUNNING": {"COMPLETED", "CANCELLED", "FAILED"},
+    "COMPLETED": set(),
+    "CANCELLED": set(),
+    "FAILED": set(),
+}
 
 
 class AuditJobManager:
@@ -194,13 +205,22 @@ class AuditJobManager:
         """
         with self._lock:
             job = self._jobs.get(run_id)
-        if job is None:
-            return None
-        if job.status in ("QUEUED", "RUNNING"):
-            job.cancel_event.set()
-            if job.status == "QUEUED":
-                job.status = "CANCELLED"
-        return job.status
+            if job is None:
+                return None
+            # Under the same lock the worker uses to publish, so "cancel accepted" and "result
+            # published" can never both happen for one run.
+            if job.status in ("QUEUED", "RUNNING"):
+                job.cancel_event.set()
+                if job.status == "QUEUED":
+                    job.status = "CANCELLED"
+            return job.status
+
+    def _transition(self, job: AuditJob, to: str) -> bool:
+        """Move a job to ``to`` if the transition is allowed. Caller holds ``self._lock``."""
+        if to not in _TRANSITIONS.get(job.status, set()):
+            return False
+        job.status = to
+        return True
 
     def start_job(
         self,
@@ -250,9 +270,12 @@ class AuditJobManager:
         cfg: Optional[Dict[str, Any]],
     ) -> None:
         with self._slots:
-            if job.cancel_event.is_set():
-                job.status = "CANCELLED"
-                return
+            with self._lock:
+                if job.cancel_event.is_set():
+                    self._transition(job, "CANCELLED")
+                    return
+                if not self._transition(job, "RUNNING"):
+                    return
             self._execute_audit(job, ds, classes, cfg)
 
     def _execute_audit(
@@ -262,14 +285,12 @@ class AuditJobManager:
         classes: Optional[List[str]],
         cfg: Optional[Dict[str, Any]],
     ) -> None:
-        job.status = "RUNNING"
         job.start_time = time.time()
         # Always run with the full YAML configuration; request fields are overrides only.
         cfg = build_run_config(cfg)
 
         def progress_cb(current: int, total: int, cls_name: str) -> None:
-            if job.cancel_event.is_set():
-                raise AuditCancelled()
+            check_cancelled()
             job.current_step = current
             job.total_steps = total
             job.current_class = cls_name
@@ -277,25 +298,36 @@ class AuditJobManager:
             job.progress_percent = round(((current - 1) / total) * 100.0, 1) if total > 0 else 0.0
             job.elapsed_seconds = round(time.time() - job.start_time, 2)
 
+        def finish(to: str, error: Optional[str] = None) -> None:
+            with self._lock:
+                if self._transition(job, to) and error:
+                    job.error_message = error
+                job.elapsed_seconds = round(time.time() - job.start_time, 2)
+
         try:
-            split = make_locked_split(ds, cfg)
-            job.split = split
-            result = run_audit(ds=ds, classes=classes, cfg=cfg, progress_cb=progress_cb, run_id=job.run_id)
-            job.result = result
-            job.status = "COMPLETED"
-            job.progress_percent = 100.0
-            job.elapsed_seconds = round(time.time() - job.start_time, 2)
-        except AuditCancelled:
-            job.status = "CANCELLED"
-            job.elapsed_seconds = round(time.time() - job.start_time, 2)
+            with cancel_scope(job.cancel_event):
+                split = make_locked_split(ds, cfg)
+                job.split = split
+                # persist=False: nothing is written until the publish gate below confirms the run
+                # was not cancelled, so a cancelled run leaves no results on disk to restore later.
+                result = run_audit(ds=ds, classes=classes, cfg=cfg, progress_cb=progress_cb,
+                                   run_id=job.run_id, split_override=split, persist=False)
+            with self._lock:
+                if job.cancel_event.is_set():
+                    self._transition(job, "CANCELLED")  # cancel accepted while finishing: discard the result
+                    job.elapsed_seconds = round(time.time() - job.start_time, 2)
+                    return
+                persist_run(job.run_id, result, split)
+                job.result = result
+                self._transition(job, "COMPLETED")
+                job.progress_percent = 100.0
+                job.elapsed_seconds = round(time.time() - job.start_time, 2)
+        except OperationCancelled:
+            finish("CANCELLED")
         except SmellScopeError as sse:
-            job.status = "FAILED"
-            job.error_message = f"{sse.code}: {sse.message}"
-            job.elapsed_seconds = round(time.time() - job.start_time, 2)
+            finish("FAILED", f"{sse.code}: {sse.message}")
         except Exception as exc:
-            job.status = "FAILED"
-            job.error_message = f"E_INTERNAL: {str(exc)}"
-            job.elapsed_seconds = round(time.time() - job.start_time, 2)
+            finish("FAILED", f"E_INTERNAL: {str(exc)}")
 
     def get_job(self, run_id: str) -> Optional[AuditJob]:
         with self._lock:

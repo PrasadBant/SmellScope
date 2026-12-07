@@ -16,6 +16,7 @@ from smellscope.core.heuristics import (
     compute_pdd_and_tc,
 )
 from smellscope.core.policy import partition_policy
+from smellscope.core.cancellation import check_cancelled
 from smellscope.core.perfect_accuracy import investigate_perfect_accuracy
 from smellscope.core.preprocess import fit_preprocessor
 from smellscope.core.sfi import compute_sfi
@@ -134,6 +135,7 @@ def audit_class(
         hdf_eval_df = transformed_test
 
     # 1. Unclear Ground Truth (UGT)
+    check_cancelled()
     ugt_score: Optional[float] = None
     dst_port_col = cfg.get("column_roles", {}).get("dst_port", None)
     if not dst_port_col:
@@ -150,6 +152,7 @@ def audit_class(
         na_reasons["paper.UGT"] = f"Failed to compute UGT: {e}"
 
     # 2. Wrong Labels (WL)
+    check_cancelled()
     wl_score: Optional[float] = None
     wl_no_bias: Optional[float] = None
     try:
@@ -162,6 +165,7 @@ def audit_class(
         na_reasons["paper.WL"] = f"Failed to compute WL: {e}"
 
     # 3. Highly Dependent Features (HDF)
+    check_cancelled()
     hdf_score: Optional[float] = None
     hdf_top_feature: Optional[str] = None
     try:
@@ -179,6 +183,7 @@ def audit_class(
         na_reasons["paper.HDF"] = f"Failed to compute HDF: {e}"
 
     # 4. Poor Data Diversity (PDD) & Traffic Collapse (TC)
+    check_cancelled()
     pdd_score: Optional[float] = None
     tc_score: Optional[float] = None
     pdd_n_clusters: Optional[int] = None
@@ -199,6 +204,7 @@ def audit_class(
         na_reasons["paper.TC"] = f"Failed to compute PDD/TC: {e}"
 
     # 5. Baseline Evaluation across train, val, and locked test partitions
+    check_cancelled()
     baseline_res: dict[str, Any] = {
         "acc": None,
         "f1": None,
@@ -263,6 +269,7 @@ def audit_class(
         na_reasons["baseline"] = f"Failed to compute baseline evaluation: {e}"
 
     # 6. Shortcut Fragility Index (SFI)
+    check_cancelled()
     schema_id = cfg.get("schema_id", "unknown")
     sfi_res: dict[str, Any] = {}
     try:
@@ -296,6 +303,7 @@ def audit_class(
         }
 
     # 7. Generalisation Gap Index (GGI)
+    check_cancelled()
     ggi_res: dict[str, Any] = {}
     try:
         group_col = split.get("group_col", None)
@@ -318,6 +326,7 @@ def audit_class(
         }
 
     # 8. 100% Accuracy & Baseline Verification Investigation (Phase 6)
+    check_cancelled()
     try:
         perf_acc_investigation = investigate_perfect_accuracy(
             df=df,
