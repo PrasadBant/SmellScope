@@ -33,6 +33,50 @@ import { METRIC_EXPLANATIONS, HeuristicKey } from "@/utils/explanations";
 import { ClassAuditResult } from "@/types/api";
 import { api } from "@/api/client";
 
+interface ScoreDimension {
+  key: "data_quality" | "nids_suitability" | "shortcut_risk" | "evaluation_reliability";
+  title: string;
+  hint: string;
+  inverted?: boolean;
+}
+
+const SCORE_DIMENSIONS: ScoreDimension[] = [
+  { key: "data_quality", title: "Data Quality", hint: "Higher = cleaner" },
+  { key: "nids_suitability", title: "NIDS Suitability", hint: "Higher = more suitable" },
+  { key: "shortcut_risk", title: "Shortcut & Leakage Risk", hint: "Higher = greater risk", inverted: true },
+  { key: "evaluation_reliability", title: "Evaluation Reliability", hint: "Higher = more reliable" },
+];
+
+/** One scorecard. A dimension with no computed score is shown as "Not evaluated", never as a made-up number. */
+const ScoreCard: React.FC<{ dim: ScoreDimension; data?: any }> = ({ dim, data }) => {
+  const score: number | undefined = typeof data?.score === "number" ? data.score : undefined;
+  const label: string = data?.category?.label ?? (score === undefined ? "Not evaluated" : "");
+  const color: string | undefined = data?.category?.color;
+  return (
+    <div
+      data-testid={`score-${dim.key}`}
+      className="p-3.5 rounded-lg border border-border bg-bg-card space-y-2"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] uppercase font-bold text-txt-muted">{dim.title}</span>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg-elevated px-2 py-0.5 text-[10px] font-semibold text-txt-secondary">
+          {color && score !== undefined && <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} aria-hidden />}
+          {label}
+        </span>
+      </div>
+      <div className="flex items-baseline justify-between">
+        <div className={`text-2xl font-bold font-mono ${score === undefined ? "text-txt-muted" : "text-txt-primary"}`}>
+          {score === undefined ? "—" : score.toFixed(1)}
+        </div>
+        <span className="text-[10px] text-txt-muted">{dim.hint}</span>
+      </div>
+      <p className="text-[11px] text-txt-muted line-clamp-2">
+        {data?.summary ?? "Not computed for this run."}
+      </p>
+    </div>
+  );
+};
+
 export const FindingsScreen: React.FC = () => {
   const navigate = useNavigate();
   const {
@@ -102,6 +146,10 @@ export const FindingsScreen: React.FC = () => {
 
   // Count flagged shortcut classes
   const flaggedCount = availableClasses.filter((c) => c.sfi.flag).length;
+  // A class counts as "evaluated" for shortcut suspicion only if SFI produced a value (not N/A).
+  const sfiEvaluatedCount = availableClasses.filter((c) => c.sfi && c.sfi.sfi_top !== null && c.sfi.sfi_top !== undefined).length;
+  const run = latestRunResult;
+  const degraded = (run?.degradations?.length ?? 0) + (run?.errors?.length ?? 0);
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-12">
@@ -244,106 +292,9 @@ export const FindingsScreen: React.FC = () => {
 
             {/* 4 Dimension Scorecards */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-1">
-              {/* 1. Data Quality */}
-              <div className="p-3.5 rounded-lg border border-border bg-bg-card/90 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase font-bold text-txt-muted">Data Quality</span>
-                  <Badge
-                    variant="outline"
-                    className="text-[10px]"
-                    style={{ borderColor: scoresData?.dimensions?.data_quality?.category?.color }}
-                  >
-                    {scoresData?.dimensions?.data_quality?.category?.label || "High"}
-                  </Badge>
-                </div>
-                <div className="flex items-baseline justify-between">
-                  <div className="text-2xl font-bold font-mono text-txt-primary">
-                    {scoresData?.dimensions?.data_quality?.score !== undefined
-                      ? scoresData.dimensions.data_quality.score.toFixed(1)
-                      : "99.8"}
-                  </div>
-                  <span className="text-[10px] text-txt-muted">Higher = Cleaner</span>
-                </div>
-                <p className="text-[11px] text-txt-muted line-clamp-1">
-                  {scoresData?.dimensions?.data_quality?.summary || "Clean format, 0 missing, 0 duplicates."}
-                </p>
-              </div>
-
-              {/* 2. NIDS Suitability */}
-              <div className="p-3.5 rounded-lg border border-border bg-bg-card/90 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase font-bold text-txt-muted">NIDS Suitability</span>
-                  <Badge
-                    variant="outline"
-                    className="text-[10px]"
-                    style={{ borderColor: scoresData?.dimensions?.nids_suitability?.category?.color }}
-                  >
-                    {scoresData?.dimensions?.nids_suitability?.category?.label || "Good"}
-                  </Badge>
-                </div>
-                <div className="flex items-baseline justify-between">
-                  <div className="text-2xl font-bold font-mono text-txt-primary">
-                    {scoresData?.dimensions?.nids_suitability?.score !== undefined
-                      ? scoresData.dimensions.nids_suitability.score.toFixed(1)
-                      : "85.0"}
-                  </div>
-                  <span className="text-[10px] text-txt-muted">Higher = Suitable</span>
-                </div>
-                <p className="text-[11px] text-txt-muted line-clamp-1">
-                  {scoresData?.dimensions?.nids_suitability?.summary || "Balanced telemetry roles and class power."}
-                </p>
-              </div>
-
-              {/* 3. Shortcut Risk (INVERTED) */}
-              <div className="p-3.5 rounded-lg border border-amber-500/30 bg-amber-500/5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase font-bold text-amber-400">Shortcut & Leakage Risk</span>
-                  <Badge
-                    variant="danger"
-                    className="text-[10px]"
-                    style={{ backgroundColor: scoresData?.dimensions?.shortcut_risk?.category?.color || "#D97706" }}
-                  >
-                    {scoresData?.dimensions?.shortcut_risk?.category?.label || (flaggedCount > 0 ? "Elevated Risk" : "Low Risk")}
-                  </Badge>
-                </div>
-                <div className="flex items-baseline justify-between">
-                  <div className="text-2xl font-bold font-mono text-amber-300">
-                    {scoresData?.dimensions?.shortcut_risk?.score !== undefined
-                      ? scoresData.dimensions.shortcut_risk.score.toFixed(1)
-                      : (flaggedCount > 0 ? "68.2" : "18.5")}
-                  </div>
-                  <span className="text-[10px] text-amber-400/80 font-semibold">⚠️ HIGHER = GREATER RISK</span>
-                </div>
-                <p className="text-[11px] text-txt-muted line-clamp-1">
-                  {scoresData?.dimensions?.shortcut_risk?.summary ||
-                    (flaggedCount > 0 ? `${flaggedCount} attack classes exhibit protocol shortcut reliance.` : "No severe shortcut reliance detected.")}
-                </p>
-              </div>
-
-              {/* 4. Evaluation Reliability */}
-              <div className="p-3.5 rounded-lg border border-border bg-bg-card/90 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase font-bold text-txt-muted">Evaluation Reliability</span>
-                  <Badge
-                    variant="outline"
-                    className="text-[10px]"
-                    style={{ borderColor: scoresData?.dimensions?.evaluation_reliability?.category?.color }}
-                  >
-                    {scoresData?.dimensions?.evaluation_reliability?.category?.label || "Excellent"}
-                  </Badge>
-                </div>
-                <div className="flex items-baseline justify-between">
-                  <div className="text-2xl font-bold font-mono text-txt-primary">
-                    {scoresData?.dimensions?.evaluation_reliability?.score !== undefined
-                      ? scoresData.dimensions.evaluation_reliability.score.toFixed(1)
-                      : "95.0"}
-                  </div>
-                  <span className="text-[10px] text-txt-muted">Higher = Reliable</span>
-                </div>
-                <p className="text-[11px] text-txt-muted line-clamp-1">
-                  {scoresData?.dimensions?.evaluation_reliability?.summary || "Locked test set isolated, seed fixed."}
-                </p>
-              </div>
+              {SCORE_DIMENSIONS.map((dim) => (
+                <ScoreCard key={dim.key} dim={dim} data={scoresData?.dimensions?.[dim.key]} />
+              ))}
             </div>
 
             {/* Expandable Breakdown & Evidence Drawer */}
@@ -462,9 +413,13 @@ export const FindingsScreen: React.FC = () => {
           {/* Section 1: Dataset Health & Executive Verdict */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <Card className="p-4 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-txt-muted tracking-wider">1. Dataset Health</span>
-              <p className="text-xl font-bold font-mono text-status-success">HEALTHY (PASS)</p>
-              <span className="text-[11px] text-txt-muted">All 10 structural criteria validated</span>
+              <span className="text-[10px] uppercase font-bold text-txt-muted tracking-wider">1. Dataset</span>
+              <p className="text-xl font-bold font-mono text-txt-primary">
+                {typeof run?.dataset?.n_rows_loaded === "number" ? `${run.dataset.n_rows_loaded.toLocaleString()} rows` : "—"}
+              </p>
+              <span className="text-[11px] text-txt-muted">
+                {run?.dataset ? (degraded > 0 ? `${degraded} warning(s) or degradation(s) recorded in this run` : "No errors or degradations recorded in this run") : "Not evaluated"}
+              </span>
             </Card>
 
             <Card className="p-4 space-y-1">
@@ -475,16 +430,24 @@ export const FindingsScreen: React.FC = () => {
 
             <Card className="p-4 space-y-1">
               <span className="text-[10px] uppercase font-bold text-txt-muted tracking-wider">3. Shortcut Suspects</span>
-              <p className="text-xl font-bold font-mono text-status-warning">
-                {flaggedCount > 0 ? `${flaggedCount} FLAGGED` : "0 CLEAN"}
+              <p className={`text-xl font-bold font-mono ${sfiEvaluatedCount === 0 ? "text-txt-muted" : flaggedCount > 0 ? "text-status-block" : "text-status-success"}`}>
+                {sfiEvaluatedCount === 0 ? "Not evaluated" : `${flaggedCount} flagged`}
               </p>
-              <span className="text-[11px] text-txt-muted">Exceeded null z-score &gt; 2.0</span>
+              <span className="text-[11px] text-txt-muted">
+                {sfiEvaluatedCount === 0
+                  ? "SFI could not be computed for any class"
+                  : `${sfiEvaluatedCount} of ${availableClasses.length} classes evaluated · preregistered rule`}
+              </span>
             </Card>
 
             <Card className="p-4 space-y-1">
               <span className="text-[10px] uppercase font-bold text-txt-muted tracking-wider">4. Evaluation Status</span>
-              <p className="text-xl font-bold font-mono text-emerald-400">LOCKED (20%)</p>
-              <span className="text-[11px] text-txt-muted">Zero test-set leakage</span>
+              <p className="text-xl font-bold font-mono text-txt-primary">
+                {typeof run?.split?.n_test === "number" ? `${run.split.n_test.toLocaleString()} locked rows` : "—"}
+              </p>
+              <span className="text-[11px] text-txt-muted">
+                {run?.split?.split_hash ? `Held-out test partition (hash ${run.split.split_hash.slice(0, 8)}); diagnostics use train + validation only` : "Not evaluated"}
+              </span>
             </Card>
           </div>
 

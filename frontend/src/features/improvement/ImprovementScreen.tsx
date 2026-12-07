@@ -436,7 +436,7 @@ export const ImprovementScreen: React.FC = () => {
 
       {/* Sticky Action Bar */}
       {recs.length > 0 && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-bg-sidebar/95 backdrop-blur-sm px-6 py-3 flex items-center justify-between">
+        <div className="sticky bottom-0 z-20 -mx-6 -mb-6 mt-6 border-t border-border bg-bg-sidebar px-6 py-3 flex items-center justify-between">
           <span className="text-sm text-txt-muted">
             {selectedIds.size === 0 ? "Select recommendations to fix" : `${selectedIds.size} repair${selectedIds.size !== 1 ? "s" : ""} selected`}
           </span>
