@@ -26,6 +26,7 @@ from smellscope.api import (
     rollback,
     run_audit,
 )
+from smellscope.api import safe_run_dir
 from smellscope.core.cancellation import OperationCancelled, cancel_scope, check_cancelled
 from smellscope.pipeline.orchestrator import persist_run
 from smellscope.evaluation.final import FinalEvaluationStore, build_spec as build_final_spec, partition_scope, run_final_evaluation
@@ -335,7 +336,10 @@ class AuditJobManager:
                 return self._jobs[run_id]
 
         # Check if saved on disk
-        runs_dir = Path(os.environ.get("SMELLSCOPE_HOME", "./runs")) / run_id
+        try:
+            runs_dir = safe_run_dir(run_id)
+        except SmellScopeError:
+            return None
         if (runs_dir / "results.json").exists():
             try:
                 cached_data = load_cached_run(run_id)

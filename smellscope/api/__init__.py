@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -99,12 +100,25 @@ def list_sample_datasets() -> List[Dict[str, Any]]:
     return samples
 
 
+_SAFE_RUN_ID = re.compile(r"[A-Za-z0-9_\-]{1,120}")
+
+
+def safe_run_dir(run_id: str) -> Path:
+    """Directory of one run. The id must be a plain name, never a path."""
+    if not _SAFE_RUN_ID.fullmatch(run_id or ""):
+        raise SmellScopeError(code=E_FILE, message="Invalid run identifier.", details={})
+    return Path(os.environ.get("SMELLSCOPE_HOME", "./runs")) / run_id
+
+
 def load_cached_run(path_or_name: str) -> Dict[str, Any]:
     """Load previously saved RunResult from runs/ directory or cached_results/.
 
     Sets evidence_label to 'cached'.
     """
     runs_dir = Path(os.environ.get("SMELLSCOPE_HOME", "./runs"))
+    # A run id names one directory directly under the runs directory: never a path.
+    if not _SAFE_RUN_ID.fullmatch(path_or_name or ""):
+        raise SmellScopeError(code=E_FILE, message="Invalid run identifier.", details={})
     target = runs_dir / path_or_name / "results.json"
     if not target.exists():
         target = runs_dir / path_or_name
@@ -150,7 +164,7 @@ def get_fragility_grid(
 
 def get_split(run_id: str) -> Dict[str, Any]:
     """Retrieve SplitManifest for an existing audit run."""
-    runs_dir = Path(os.environ.get("SMELLSCOPE_HOME", "./runs")) / run_id
+    runs_dir = safe_run_dir(run_id)
     manifest_file = runs_dir / "split_manifest.json"
     if not manifest_file.exists():
         raise SmellScopeError(
@@ -219,7 +233,7 @@ def rebenchmark(
 
 def get_change_log(run_id: str) -> List[Dict[str, Any]]:
     """Retrieve recorded change log entries for a run."""
-    runs_dir = Path(os.environ.get("SMELLSCOPE_HOME", "./runs")) / run_id
+    runs_dir = safe_run_dir(run_id)
     log_file = runs_dir / "change_log.jsonl"
     if not log_file.exists():
         return []
@@ -235,7 +249,7 @@ def get_change_log(run_id: str) -> List[Dict[str, Any]]:
 
 def export_results_json(run_id: str, path: str) -> str:
     """Export RunResult to a destination JSON file."""
-    runs_dir = Path(os.environ.get("SMELLSCOPE_HOME", "./runs")) / run_id
+    runs_dir = safe_run_dir(run_id)
     src_file = runs_dir / "results.json"
     if not src_file.exists():
         raise SmellScopeError(

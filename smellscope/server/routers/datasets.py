@@ -38,8 +38,14 @@ def _max_upload_bytes() -> int:
 
 def _sanitize_filename(name: str) -> str:
     """Sanitize filename to prevent path traversal and shell injection."""
-    clean = os.path.basename(name)
-    clean = re.sub(r"[^\w\.-]", "_", clean)
+    # Both separators: a Windows path sent to a POSIX host (or vice versa) must still lose its directory part.
+    clean = re.split(r"[\\/]", name)[-1]
+    clean = re.sub(r"[^\w\.-]", "_", clean).lstrip(".")
+    stem, dot, suffix = clean.rpartition(".")
+    if dot:
+        clean = f"{stem[:100]}.{suffix[:10]}"  # bounded so the stored path never exceeds OS limits
+    else:
+        clean = clean[:100]
     return clean or "uploaded_dataset.csv"
 
 
