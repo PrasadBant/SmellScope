@@ -12,7 +12,8 @@ function lcg(seed: number) {
 }
 
 function csv(): string {
-  const rnd = lcg(5);
+  const seed = 5 + Math.floor(Math.random() * 1_000_000); // unique data per run: final-evaluation records are keyed by split identity
+  const rnd = lcg(seed);
   const rows: string[] = [];
   const mk = (label: string, off: number) =>
     [Math.floor(rnd() * 59999) + 1, (rnd() * 1e5 + off).toFixed(3), Math.floor(rnd() * 499) + 1, (rnd() * 1e4).toFixed(3), label].join(",");

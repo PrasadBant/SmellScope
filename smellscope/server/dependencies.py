@@ -26,7 +26,7 @@ from smellscope.api import (
     rollback,
     run_audit,
 )
-from smellscope.evaluation.final import FinalEvaluationStore, build_spec as build_final_spec, run_final_evaluation
+from smellscope.evaluation.final import FinalEvaluationStore, build_spec as build_final_spec, partition_scope, run_final_evaluation
 from smellscope.remediation.recommender import generate_repair_recommendations
 from smellscope.remediation.manager import (
     generate_repair_plan_preview,
@@ -534,10 +534,13 @@ class RemediationSessionManager:
     def get_final_evaluations(self, run_id: str) -> Dict[str, Any]:
         with self._lock:
             ds, split = self._ensure_initialized(run_id)
-        records = self._final_store.list(split["split_hash"])
+        job = self._job_manager.get_job(run_id)
+        scope = partition_scope(split["split_hash"], (ds.get("meta") or {}).get("sha256", ""), job.dataset_id)
+        records = self._final_store.list(scope)
         return {
             "run_id": run_id,
             "split_hash": split["split_hash"],
+            "partition_scope": scope,
             "protocols": records,
             "finalized_count": sum(1 for r in records if r.get("status") == "FINALIZED"),
         }

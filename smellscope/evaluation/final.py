@@ -70,8 +70,23 @@ def _default_root() -> Path:
     return Path(os.environ.get("SMELLSCOPE_HOME", "./runs")) / "_final_evaluations"
 
 
+def partition_scope(split_hash: str, dataset_sha256: str = "", dataset_id: str = "") -> str:
+    """Identity of one locked test partition: the split AND the data it was drawn from.
+
+    ``split_hash`` covers only row ids and the seed, so two different datasets with the same row
+    count and seed share it. Keying protocols by it alone would make an unrelated dataset look like
+    its test partition had already been exposed.
+    """
+    basis = f"{split_hash}|{dataset_sha256 or dataset_id}"
+    return hashlib.sha256(basis.encode("utf-8")).hexdigest()
+
+
+def spec_scope(spec: Dict[str, Any]) -> str:
+    return partition_scope(spec["split_hash"], spec.get("dataset_sha256", ""), spec.get("dataset_id", ""))
+
+
 class FinalEvaluationStore:
-    """One JSON file per protocol under ``<root>/<split_hash[:16]>/``; writes are atomic."""
+    """One JSON file per protocol under ``<root>/<partition scope[:16]>/``; writes are atomic."""
 
     def __init__(self, root: Optional[Path] = None):
         self._root = Path(root) if root is not None else None
@@ -81,22 +96,23 @@ class FinalEvaluationStore:
         # Resolved on use so SMELLSCOPE_HOME changes (tests, relocated installs) are honoured.
         return self._root if self._root is not None else _default_root()
 
-    def _dir(self, split_hash: str) -> Path:
-        return self.root / split_hash[:16]
+    def _dir(self, scope: str) -> Path:
+        return self.root / scope[:16]
 
-    def _path(self, split_hash: str, protocol_id: str) -> Path:
-        return self._dir(split_hash) / f"{protocol_id}.json"
+    def _path(self, scope: str, protocol_id: str) -> Path:
+        return self._dir(scope) / f"{protocol_id}.json"
 
     def save(self, record: Dict[str, Any]) -> None:
-        d = self._dir(record["spec"]["split_hash"])
+        scope = record.get("scope") or spec_scope(record["spec"])  # fixed at creation, never re-derived from edited text
+        d = self._dir(scope)
         d.mkdir(parents=True, exist_ok=True)
-        final = self._path(record["spec"]["split_hash"], record["protocol_id"])
+        final = self._path(scope, record["protocol_id"])
         tmp = final.with_suffix(f".{uuid.uuid4().hex}.tmp")
         tmp.write_text(json.dumps(record, indent=2, default=str), encoding="utf-8")
         os.replace(tmp, final)  # atomic: readers see the old or the new record, never a partial one
 
-    def list(self, split_hash: str) -> List[Dict[str, Any]]:
-        d = self._dir(split_hash)
+    def list(self, scope: str) -> List[Dict[str, Any]]:
+        d = self._dir(scope)
         if not d.exists():
             return []
         out: List[Dict[str, Any]] = []
@@ -192,9 +208,10 @@ def run_final_evaluation(
 ) -> Dict[str, Any]:
     """Run, replay, resume or open a protocol. ``evaluate`` performs the locked-test evaluation."""
     split_hash = spec["split_hash"]
+    scope = spec_scope(spec)
     key = finalization_key(spec)
-    with _lock_for(split_hash):  # repeated or concurrent requests cannot double-expose the test set
-        records = store.list(split_hash)
+    with _lock_for(scope):  # repeated or concurrent requests cannot double-expose the test set
+        records = store.list(scope)
         same = [r for r in records if r.get("finalization_key") == key]
         finalized = [r for r in records if r.get("status") == "FINALIZED"]
 
@@ -219,6 +236,7 @@ def run_final_evaluation(
                 "schema_version": SCHEMA_VERSION,
                 "protocol_id": f"P{index}",
                 "protocol_index": index,
+                "scope": scope,
                 "finalization_key": key,
                 "spec": spec,
                 "prior_finalized_protocols": len(finalized),

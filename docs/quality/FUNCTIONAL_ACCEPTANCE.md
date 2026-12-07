@@ -35,3 +35,22 @@ as such rather than assumed to work.
 | All routes | Click-through of non-destructive controls | No console or HTTP errors | Crawl | Pass |
 | Dataset | Preprocessing step controls | — | — | **Not covered** by a strict spec |
 | Overview | Cards and links | — | Crawl only | Pass (no strict assertions) |
+
+## Verified baseline (integrated run)
+
+| Suite | Result |
+|---|---|
+| Backend pytest (`tests/`) | 213 passed |
+| Frontend Vitest | 59 passed |
+| `tsc --noEmit`, production build | clean |
+| Playwright (isolated server, full suite) | 26 passed |
+
+Defects found by this integrated run and fixed in the same commit:
+
+| Defect | Evidence | Fix |
+|---|---|---|
+| Comparison score deltas guessed their unit from magnitude: 87.5 → 88.2 displayed as "+71.00pp", 34.9 → 33.9 as "-95.00pp" | Screenshot of `/comparison` in the failing Verification spec | `DeltaChip` takes an explicit unit (points / pp / count) and direction; row and column counts are uncoloured |
+| Final-evaluation protocols were keyed by `split_hash`, which covers only row ids and seed, so a different dataset with the same row count looked like its locked test had already been exposed (blocked with a "new protocol" demand) | Verification spec failed whenever an earlier spec had finalized an equal-size dataset; `tests/server/test_final_evaluation.py::test_a_different_dataset_with_the_same_split_hash_is_a_separate_partition` | Protocols are keyed by a partition scope = split hash + dataset content hash; the record stores its scope at creation |
+| `workstation.spec.ts` asserted a label renamed earlier ("Baseline Test F1") | Playwright failure | Spec follows the new label |
+
+Commit `b5fd4de` was made while one unit test (a renamed card title) was failing; `6a5fb9e` repaired it. History was not rewritten; the current combined tree passes everything above.

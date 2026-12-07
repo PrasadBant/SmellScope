@@ -94,7 +94,7 @@ test.describe("SmellScope 2.1 Complete Guided Scientific Workflow E2E Verificati
     await expect(toBaselineBtn).toBeVisible();
     await toBaselineBtn.click();
     await expect(page.getByText("Establish Baseline Performance")).toBeVisible();
-    await expect(page.getByText("Baseline Test F1")).toBeVisible();
+    await expect(page.getByText("Baseline F1")).toBeVisible();
     await expect(page.getByText("Recall (TPR)").first()).toBeVisible();
 
     // 8. Step 6: Investigate Shortcut Sensitivity (SFI)

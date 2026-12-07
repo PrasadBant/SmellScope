@@ -101,14 +101,14 @@ def test_changed_configuration_needs_an_explicit_new_protocol(run_id):
 def test_records_persist_across_a_server_restart(run_id, isolated_store):
     first = client.post(f"/api/v1/audits/{run_id}/final-evaluation", json={}).json()
     reopened = FinalEvaluationStore(isolated_store.root)  # a new process would build a fresh store
-    split_hash = first["spec"]["split_hash"]
+    split_hash = first["scope"]
     assert [r["protocol_id"] for r in reopened.list(split_hash)] == ["P1"]
     assert reopened.list(split_hash)[0]["results"] == first["results"]
 
 
 def test_interrupted_run_is_detected_and_resumed_under_the_same_protocol(run_id, isolated_store, monkeypatch):
     spec_resp = client.post(f"/api/v1/audits/{run_id}/final-evaluation", json={}).json()
-    split_hash = spec_resp["spec"]["split_hash"]
+    split_hash = spec_resp["scope"]
     rec = isolated_store.list(split_hash)[0]
     rec.update(status="RUNNING", boot_id="a-previous-process", results=None, finished_at=None)
     isolated_store.save(rec)
@@ -123,12 +123,12 @@ def test_failed_evaluation_is_recorded_and_publishes_no_results(run_id, isolated
     monkeypatch.setattr(deps, "rebenchmark", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
     with pytest.raises(RuntimeError):
         client.post(f"/api/v1/audits/{run_id}/final-evaluation", json={})
-    recs = isolated_store.list(final_split_hash(run_id))
+    recs = isolated_store.list(final_scope(run_id))
     assert recs[0]["status"] == "FAILED" and "boom" in recs[0]["error"] and not recs[0].get("results")
 
 
-def final_split_hash(run_id):
-    return client.get(f"/api/v1/audits/{run_id}/final-evaluation").json()["split_hash"]
+def final_scope(run_id):
+    return client.get(f"/api/v1/audits/{run_id}/final-evaluation").json()["partition_scope"]
 
 
 def _report_html(run_id: str) -> str:
@@ -147,10 +147,39 @@ def test_report_says_final_evaluation_not_performed_until_it_is(run_id):
 def test_report_includes_every_protocol_and_escapes_record_text(run_id, isolated_store):
     first = client.post(f"/api/v1/audits/{run_id}/final-evaluation", json={}).json()
     client.post(f"/api/v1/audits/{run_id}/final-evaluation", json={"target_class": "PortScan", "new_protocol": True})
-    rec = isolated_store.list(first["spec"]["split_hash"])[0]
+    rec = isolated_store.list(first["scope"])[0]
     rec["spec"]["dataset_id"] = "<script>alert(1)</script>"
     isolated_store.save(rec)
     html = _report_html(run_id)
     assert "Protocol P1" in html and "Protocol P2" in html
     assert "earlier protocol(s)" in html
     assert "<script>alert(1)</script>" not in html and "&lt;script&gt;" in html
+
+
+def _upload_audit(seed_data: int) -> str:
+    import random
+    rnd = random.Random(seed_data)
+    rows = ["Destination Port,Flow Duration,Total Fwd Packets,Label"]
+    for i in range(300):
+        rows.append(f"{rnd.randint(1, 60000)},{rnd.random() * 1e5:.3f},{rnd.randint(1, 400)},BENIGN")
+    for i in range(100):
+        rows.append(f"{rnd.randint(1, 60000)},{rnd.random() * 1e5 + 2e5:.3f},{rnd.randint(1, 400)},DDoS")
+    up = client.post("/api/v1/datasets/upload", files={"file": (f"collide_{seed_data}.csv", "\n".join(rows).encode(), "text/csv")})
+    assert up.status_code in (200, 201), up.text
+    ds_id = up.json()["dataset_id"]
+    assert client.post(f"/api/v1/datasets/{ds_id}/validate", json={"label_col": "Label", "benign_label": "BENIGN"}).status_code == 200
+    return _audit(7001, classes=("DDoS",), dataset=ds_id)
+
+
+def test_a_different_dataset_with_the_same_split_hash_is_a_separate_partition(isolated_store):
+    """split_hash covers only row ids and seed, so equal-size datasets collide on it; protocols must not."""
+    a, b = _upload_audit(1), _upload_audit(2)
+    ra = client.get(f"/api/v1/audits/{a}/final-evaluation").json()
+    rb = client.get(f"/api/v1/audits/{b}/final-evaluation").json()
+    assert ra["split_hash"] == rb["split_hash"], "precondition: the two datasets share a split hash"
+    assert ra["partition_scope"] != rb["partition_scope"]
+    first = client.post(f"/api/v1/audits/{a}/final-evaluation", json={})
+    assert first.status_code == 200, first.text
+    other = client.post(f"/api/v1/audits/{b}/final-evaluation", json={})
+    assert other.status_code == 200, other.text
+    assert other.json()["protocol_id"] == "P1" and other.json()["prior_finalized_protocols"] == 0

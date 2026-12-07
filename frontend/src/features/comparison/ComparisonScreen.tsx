@@ -99,28 +99,23 @@ const VERDICT_STYLE: Record<string, string> = {
   NO_CHANGE: "border-slate-500/40 bg-slate-500/10 text-slate-300",
 };
 
-const DeltaChip: React.FC<{ delta: number | null; invertGood?: boolean }> = ({ delta, invertGood = false }) => {
-  if (delta === null || delta === undefined) return <span className="text-txt-muted text-xs">—</span>;
-  const isGood = invertGood ? delta > 0 : delta < 0;
-  const isNeutral = delta === 0;
+/**
+ * Change between two measured values. The unit is explicit (never guessed from magnitude):
+ * "points" = 0-100 score points, "pp" = percentage points of a 0-1 metric, "count" = whole numbers.
+ * `good` is the direction that counts as an improvement; "neutral" colours nothing (e.g. row counts).
+ */
+type DeltaUnit = "points" | "pp" | "count";
+const DeltaChip: React.FC<{ delta: number | null | undefined; unit: DeltaUnit; good?: "up" | "down" | "neutral" }> = ({ delta, unit, good = "up" }) => {
+  if (delta === null || delta === undefined || Number.isNaN(delta)) return <span className="text-txt-muted text-xs">—</span>;
+  const text =
+    unit === "pp" ? `${(delta * 100).toFixed(2)} pp` : unit === "points" ? delta.toFixed(1) : delta.toLocaleString();
+  const isZero = Math.abs(delta) < (unit === "pp" ? 0.00005 : unit === "points" ? 0.05 : 0.5);
+  const isGood = good === "up" ? delta > 0 : delta < 0;
+  const tone = isZero || good === "neutral" ? "text-txt-muted" : isGood ? "text-emerald-400" : "text-red-400";
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-0.5 text-xs font-mono font-semibold",
-        isNeutral ? "text-txt-muted" : isGood ? "text-emerald-400" : "text-red-400"
-      )}
-    >
-      {isNeutral ? (
-        <Minus className="h-3 w-3" />
-      ) : isGood ? (
-        <TrendingUp className="h-3 w-3" />
-      ) : (
-        <TrendingDown className="h-3 w-3" />
-      )}
-      {delta > 0 ? "+" : ""}
-      {typeof delta === "number" && Math.abs(delta) < 1 && Math.abs(delta) > 0
-        ? `${(delta * 100).toFixed(2)}pp`
-        : delta.toFixed ? delta.toFixed(0) : String(delta)}
+    <span className={cn("inline-flex items-center gap-0.5 text-xs font-mono font-semibold", tone)}>
+      {isZero ? <Minus className="h-3 w-3" /> : delta > 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+      {isZero ? "0" : `${delta > 0 ? "+" : ""}${text}`}
     </span>
   );
 };
@@ -294,11 +289,11 @@ export const ComparisonScreen: React.FC = () => {
   ];
 
   const DQ_METRICS = [
-    { key: "total_rows", label: "Total Rows", invertGood: false },
-    { key: "total_columns", label: "Total Columns", invertGood: false },
-    { key: "missing_values", label: "Missing Values", invertGood: false },
-    { key: "infinite_values", label: "Infinite Values", invertGood: false },
-    { key: "duplicate_records", label: "Duplicate Records", invertGood: false },
+    { key: "total_rows", label: "Total Rows", good: "neutral" as const },
+    { key: "total_columns", label: "Total Columns", good: "neutral" as const },
+    { key: "missing_values", label: "Missing Values", good: "down" as const },
+    { key: "infinite_values", label: "Infinite Values", good: "down" as const },
+    { key: "duplicate_records", label: "Duplicate Records", good: "down" as const },
   ];
 
   return (
@@ -417,7 +412,7 @@ export const ComparisonScreen: React.FC = () => {
                       {data.scores.after?.overall_score?.toFixed(1) ?? "—"}
                     </td>
                     <td className="py-2.5 text-right">
-                      <DeltaChip delta={data.scores.delta?.overall_score} invertGood />
+                      <DeltaChip delta={data.scores.delta?.overall_score} unit="points" good="up" />
                     </td>
                   </tr>
                   <tr>
@@ -431,7 +426,7 @@ export const ComparisonScreen: React.FC = () => {
                       {data.scores.after?.dimensions?.data_quality?.score?.toFixed(1) ?? "—"}
                     </td>
                     <td className="py-2 text-right">
-                      <DeltaChip delta={data.scores.delta?.data_quality} invertGood />
+                      <DeltaChip delta={data.scores.delta?.data_quality} unit="points" good="up" />
                     </td>
                   </tr>
                   <tr>
@@ -445,7 +440,7 @@ export const ComparisonScreen: React.FC = () => {
                       {data.scores.after?.dimensions?.nids_suitability?.score?.toFixed(1) ?? "—"}
                     </td>
                     <td className="py-2 text-right">
-                      <DeltaChip delta={data.scores.delta?.nids_suitability} invertGood />
+                      <DeltaChip delta={data.scores.delta?.nids_suitability} unit="points" good="up" />
                     </td>
                   </tr>
                   <tr className="bg-amber-500/5">
@@ -461,7 +456,7 @@ export const ComparisonScreen: React.FC = () => {
                     </td>
                     <td className="py-2 text-right">
                       {/* delta < 0 is GOOD for risk, so invertGood={false} */}
-                      <DeltaChip delta={data.scores.delta?.shortcut_risk} invertGood={false} />
+                      <DeltaChip delta={data.scores.delta?.shortcut_risk} unit="points" good="down" />
                     </td>
                   </tr>
                   <tr>
@@ -475,7 +470,7 @@ export const ComparisonScreen: React.FC = () => {
                       {data.scores.after?.dimensions?.evaluation_reliability?.score?.toFixed(1) ?? "—"}
                     </td>
                     <td className="py-2 text-right">
-                      <DeltaChip delta={data.scores.delta?.evaluation_reliability} invertGood />
+                      <DeltaChip delta={data.scores.delta?.evaluation_reliability} unit="points" good="up" />
                     </td>
                   </tr>
                 </tbody>
@@ -587,7 +582,7 @@ export const ComparisonScreen: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/50">
-                {DQ_METRICS.map(({ key, label, invertGood }) => (
+                {DQ_METRICS.map(({ key, label, good }) => (
                   <tr key={key}>
                     <td className="py-2 text-xs text-txt-secondary">{label}</td>
                     <td className="py-2 text-right font-mono text-xs text-txt-muted">
@@ -597,7 +592,7 @@ export const ComparisonScreen: React.FC = () => {
                       {(dq.after[key] ?? "—").toLocaleString?.() ?? dq.after[key] ?? "—"}
                     </td>
                     <td className="py-2 text-right">
-                      <DeltaChip delta={dq.delta[key]} invertGood={invertGood} />
+                      <DeltaChip delta={dq.delta[key]} unit="count" good={good} />
                     </td>
                   </tr>
                 ))}
@@ -634,7 +629,7 @@ export const ComparisonScreen: React.FC = () => {
                       <td className="py-2 text-right font-mono text-xs text-txt-muted">{pct(before)}</td>
                       <td className="py-2 text-right font-mono text-xs text-txt-muted">{pct(after)}</td>
                       <td className="py-2 text-right">
-                        <DeltaChip delta={typeof delta === "number" ? delta : null} invertGood />
+                        <DeltaChip delta={typeof delta === "number" ? delta : null} unit="pp" good="up" />
                       </td>
                     </tr>
                   );
