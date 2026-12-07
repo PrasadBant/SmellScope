@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import contextvars
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import platform
+import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 import uuid
@@ -68,6 +71,21 @@ def persist_run(run_id: str, result: Dict[str, Any], split: Dict[str, Any]) -> P
     _atomic_write_json(runs_dir / "split_manifest.json", split)
     _atomic_write_json(runs_dir / "results.json", result)
     return runs_dir
+
+
+def _class_workers(cfg: Dict[str, Any], n_classes: int) -> int:
+    """How many classes to audit concurrently (execution setting only; it never changes any result).
+
+    ``execution.class_workers``: an integer, or "auto" (default) = up to 3 workers, never more than the classes or
+    half the logical CPUs. Set it to 1 to audit strictly one class at a time.
+    """
+    setting = (cfg.get("execution") or {}).get("class_workers", "auto")
+    if setting == "auto":
+        setting = min(3, max(1, (os.cpu_count() or 2) // 2))
+    try:
+        return max(1, min(int(setting), n_classes))
+    except (TypeError, ValueError):
+        return 1
 
 
 def run_audit(
@@ -197,28 +215,53 @@ def run_audit(
             },
         })
     else:
-        for idx, cls_name in enumerate(target_classes):
-            if progress_cb:
-                progress_cb(idx + 1, total_classes, cls_name)
+        workers = _class_workers(cfg, total_classes)
+        started = [0]
+        started_lock = threading.Lock()
 
+        def audit_one(idx: int, cls_name: str) -> Dict[str, Any]:
+            """Audit one class and return its outcome. Randomness is seeded per call (no global RNG state), so the
+            result of a class never depends on which other classes run, in what order, or concurrently."""
+            if progress_cb:
+                with started_lock:
+                    started[0] += 1
+                    progress_cb(started[0], total_classes, cls_name)
             cls_start = time.time()
             try:
-                res = audit_class(
-                    df=df,
-                    label_col=label_col,
-                    cls=cls_name,
-                    benign_label=benign_label,
-                    cfg=cfg,
-                    split=split,
-                )
+                res = audit_class(df=df, label_col=label_col, cls=cls_name, benign_label=benign_label, cfg=cfg, split=split)
+                return {"kind": "ok", "cls": cls_name, "res": res, "start": cls_start, "ms": round((time.time() - cls_start) * 1000.0, 2)}
+            except SmellScopeError as sse:
+                return {"kind": "known", "cls": cls_name, "exc": sse, "start": cls_start, "ms": round((time.time() - cls_start) * 1000.0, 2)}
+            except Exception as exc:
+                return {"kind": "crash", "cls": cls_name, "exc": exc, "start": cls_start, "ms": round((time.time() - cls_start) * 1000.0, 2)}
+
+        if workers <= 1:
+            outcomes = [audit_one(i, c) for i, c in enumerate(target_classes)]
+        else:
+            # Each worker runs in a copy of the caller's context so the cancellation event is visible to it.
+            # OperationCancelled is a BaseException: it propagates out of future.result() and the pool is joined
+            # before the exception leaves, so no class keeps computing after a cancelled run has returned.
+            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="smellscope-class") as pool:
+                futures = [pool.submit(contextvars.copy_context().run, audit_one, i, c) for i, c in enumerate(target_classes)]
+                try:
+                    outcomes = [f.result() for f in futures]
+                except BaseException:
+                    for f in futures:
+                        f.cancel()
+                    raise
+
+        # Results, logs and errors are recorded in the dataset's class order, whatever order they finished in.
+        for o in outcomes:
+            cls_name = o["cls"]
+            if o["kind"] == "ok":
+                res = o["res"]
                 class_results.append(res)
-                cls_duration_ms = round((time.time() - cls_start) * 1000.0, 2)
                 audit_logs.append({
                     "timestamp": datetime.now(timezone.utc).isoformat(),
                     "stage": "CLASS_AUDIT",
                     "level": "INFO",
                     "operation": f"Audit of class '{cls_name}' vs '{benign_label}'",
-                    "duration_ms": cls_duration_ms,
+                    "duration_ms": o["ms"],
                     "details": {
                         "class": cls_name,
                         "n_samples": res.get("n", 0),
@@ -228,7 +271,8 @@ def run_audit(
                         "sfi_flag": res.get("sfi", {}).get("flag", False),
                     },
                 })
-            except SmellScopeError as sse:
+            elif o["kind"] == "known":
+                sse = o["exc"]
                 errors.append(sse.to_dict())
                 degradations.append(f"Audit of class '{cls_name}' failed with {sse.code}: {sse.message}")
                 audit_logs.append({
@@ -236,28 +280,27 @@ def run_audit(
                     "stage": "CLASS_AUDIT",
                     "level": "WARN",
                     "operation": f"Audit of class '{cls_name}' encountered known error",
-                    "duration_ms": round((time.time() - cls_start) * 1000.0, 2),
+                    "duration_ms": o["ms"],
                     "details": {"error_code": sse.code, "message": sse.message},
                 })
-            except Exception as exc:
-                err_dict = {
+            else:
+                exc = o["exc"]
+                errors.append({
                     "code": "E_INTERNAL",
                     "message": f"Unexpected error auditing class '{cls_name}': {exc}",
                     "class": cls_name,
                     "details": {"error": str(exc)},
-                }
-                errors.append(err_dict)
+                })
                 degradations.append(f"Audit of class '{cls_name}' failed unexpectedly: {exc}")
                 audit_logs.append({
                     "timestamp": datetime.now(timezone.utc).isoformat(),
                     "stage": "CLASS_AUDIT",
                     "level": "ERROR",
                     "operation": f"Audit of class '{cls_name}' crashed",
-                    "duration_ms": round((time.time() - cls_start) * 1000.0, 2),
+                    "duration_ms": o["ms"],
                     "details": {"error": str(exc)},
                 })
-
-            per_class_seconds[cls_name] = round(time.time() - cls_start, 3)
+            per_class_seconds[cls_name] = round(o["ms"] / 1000.0, 3)
 
     total_seconds = round(time.time() - start_time, 3)
     audit_logs.append({
