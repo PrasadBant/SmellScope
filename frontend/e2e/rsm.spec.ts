@@ -1,6 +1,6 @@
 import { test, expect, APIRequestContext, Page } from "@playwright/test";
 
-const API = "http://127.0.0.1:8000/api/v1";
+const API = "/api/v1"; // resolved against the isolated server (baseURL)
 
 /** Deterministic pseudo-random generator so datasets are identical on every run. */
 function lcg(seed: number) {
