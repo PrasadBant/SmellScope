@@ -159,7 +159,7 @@ export const ComparisonScreen: React.FC = () => {
 
   if (notAvailable || !data || noActiveRepair) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-6 max-w-6xl mx-auto">
         <EmptyState
           icon={BarChart2}
           title="No Repair Applied"

@@ -155,9 +155,18 @@ test.describe("SmellScope 2.1 Complete Guided Scientific Workflow E2E Verificati
     await expect(page.getByText("Explore Possible Improvements")).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("R1 Feature Ablation")).toBeVisible();
 
-    // Continue to Step 10: Safety Check (RSM)
+    // Nothing is pre-selected and the features offered are the ones this audit flagged; the preview needs a choice.
     const toSafetyBtn = page.getByRole("button", { name: /CONTINUE TO SAFETY CHECK/i });
-    await expect(toSafetyBtn).toBeVisible();
+    await expect(toSafetyBtn).toBeDisabled();
+    // The offered features are exactly the ones the audit flagged for this run, not a fixed list.
+    const offered = await page.locator("label:has(input[type=checkbox]) span").allInnerTexts();
+    const run = await (await request.get(`/api/v1/audits/${runId}/results`)).json();
+    const flagged = new Set<string>(run.classes.flatMap((c: any) => c.sfi?.top_features ?? []));
+    expect(offered.length).toBeGreaterThan(0);
+    for (const f of offered) expect(flagged.has(f.trim())).toBe(true);
+    await page.getByRole("checkbox").first().check();
+    // Continue to Step 10: Safety Check (RSM)
+    await expect(toSafetyBtn).toBeEnabled();
     await toSafetyBtn.click();
 
     // Verify RSM card

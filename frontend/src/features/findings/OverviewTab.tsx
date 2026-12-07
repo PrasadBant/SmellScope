@@ -211,7 +211,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ activeClass, activeDim
 
       <Card className="p-4 space-y-1">
         <span className="text-[10px] uppercase font-bold text-txt-muted tracking-wider">2. Evaluated Classes</span>
-        <p className="text-xl font-bold font-mono text-txt-primary">{availableClasses.length} Classes</p>
+        <p className="text-xl font-bold font-mono text-txt-primary">{availableClasses.length} {availableClasses.length === 1 ? "class" : "classes"}</p>
         <span className="text-[11px] text-txt-muted">Multi-class stratified audit</span>
       </Card>
 
@@ -288,8 +288,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ activeClass, activeDim
                   {typeof c.sfi?.sfi_top === "number" ? c.sfi.sfi_top.toFixed(3) : "N/A"}
                 </td>
                 <td className="p-3 text-center">
-                  <Badge variant={c.sfi.flag ? "danger" : "success"}>
-                    {c.sfi.flag ? "FLAGGED" : "CLEAN"}
+                  {/* "Not flagged" means the preregistered rule was not met; it is not a statement that the class is safe. */}
+                  <Badge variant={c.sfi.flag ? "danger" : c.sfi.sfi_top === null || c.sfi.sfi_top === undefined ? "outline" : "info"}>
+                    {c.sfi.flag ? "FLAGGED" : c.sfi.sfi_top === null || c.sfi.sfi_top === undefined ? "NOT EVALUATED" : "NOT FLAGGED"}
                   </Badge>
                 </td>
               </tr>

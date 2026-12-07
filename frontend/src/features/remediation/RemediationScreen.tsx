@@ -37,7 +37,12 @@ export const RemediationScreen: React.FC = () => {
 
   const [currentStep, setCurrentStep] = useState<RemediationSubStep>("9_PREVIEW");
   const [actionType] = useState<"R1">("R1");
-  const [selectedFeatures, setSelectedFeatures] = useState<string[]>(["Init_Win_bytes_backward"]);
+  // Only features this run's audit actually flagged for fragility are offered, in audit order, and only if they exist
+  // in the dataset. Nothing is pre-selected: the user decides what to ablate.
+  const candidateFeatures: string[] = Array.from(
+    new Set(((latestRunResult?.classes ?? []) as any[]).flatMap((c) => (c.sfi?.top_features ?? []) as string[]))
+  );
+  const [selectedFeatures, setSelectedFeatures] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState<RemediationPreview | null>(null);
   const [viewsData, setViewsData] = useState<ViewsResponse | null>(null);
@@ -272,7 +277,12 @@ export const RemediationScreen: React.FC = () => {
                 <div className="space-y-2 pt-2">
                   <label className="font-semibold text-txt-primary block">Candidate Shortcut Features to Ablate:</label>
                   <div className="space-y-1.5 font-mono">
-                    {["Init_Win_bytes_backward", "Destination Port", "Flow_Duration"].map((feat) => {
+                    {candidateFeatures.length === 0 && (
+                      <p className="text-[11px] text-txt-muted font-sans" data-testid="no-candidates">
+                        The audit did not identify any shortcut-candidate features in this run, so there is nothing to ablate.
+                      </p>
+                    )}
+                    {candidateFeatures.map((feat) => {
                       const isChecked = selectedFeatures.includes(feat);
                       return (
                         <label key={feat} className="flex items-center gap-2 p-2 rounded bg-bg-elevated border border-border cursor-pointer">
@@ -337,6 +347,7 @@ export const RemediationScreen: React.FC = () => {
               size="md"
               className="gap-2 font-bold"
               isLoading={loading}
+              disabled={actionType === "R1" && selectedFeatures.length === 0}
               onClick={handleGeneratePreview}
             >
               CONTINUE TO SAFETY CHECK <ArrowRight className="h-4 w-4" />
