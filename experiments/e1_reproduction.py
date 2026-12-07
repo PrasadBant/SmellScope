@@ -153,7 +153,20 @@ def write_e1_markdown(e1_output: dict, output_path: Path):
         "- **HDF:** Single-feature Random Forests achieve expected F1 = 1.00 on strongly separating features.",
         "- **PDD & TC:** KMeans elbow chord-distance algorithm correctly captures intra-cluster density and traffic collapse (diff $\\le 0.05$).",
         "",
-        "**Conclusion:** All computable heuristic measures meet the target reproduction criterion of $|\\Delta| \\le 0.10$.",
+        "**Conclusion:** All computable heuristic measures meet the +/-0.10 target **on synthetic stand-ins** (see section 3); this is not a reproduction of the published values.",
+        "",
+        "## 3. What kind of evidence this is (read before citing)",
+        "",
+        "Four different claims are easy to confuse; this experiment supports only the second.",
+        "",
+        "| Kind of evidence | Status here |",
+        "|---|---|",
+        "| Reproduction of committed outputs (rerunning the script gives the same numbers) | Yes: seed 42, deterministic. |",
+        "| Synthetic reference validation (the code behaves as designed on generated data whose answer is known by construction) | **Yes, this is what E1 is.** The \"Reimplemented\" column is computed on generated flows shaped to resemble the published class characteristics. |",
+        "| Comparison against published benchmark values | **No.** The \"Published\" column is quoted from the literature, but the \"Reimplemented\" column was not computed on the same data, so a small difference shows the generator was tuned to the published numbers, not that the heuristics reproduce them. |",
+        "| Independent reproduction on the real benchmarks | **No.** The original CIC-IDS-2017 and UNSW-NB15 files were not available; nothing in this repository was run on them. |",
+        "",
+        "Pass/fail against the +/-0.10 target is therefore partly circular. Any claim of benchmark reproduction requires rerunning `experiments/e1_reproduction.py` on the original CSVs and recording the dataset hashes.",
     ])
 
     output_path.parent.mkdir(parents=True, exist_ok=True)

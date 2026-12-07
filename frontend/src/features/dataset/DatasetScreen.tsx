@@ -9,6 +9,7 @@ import { UploadStep } from "./UploadStep";
 import { ValidationStep } from "./ValidationStep";
 import { PreprocessingStep } from "./PreprocessingStep";
 import { DatasetSubStep } from "./shared";
+import { useRequestGuard, isAbortError } from "@/hooks/useRequestGuard";
 
 
 
@@ -74,7 +75,11 @@ export const DatasetScreen: React.FC = () => {
       setDatasetPreview(null);
       setDatasetValidation(null);
     }
+    setProfile(null);
   }, [selectedId]);
+
+  const detailsGuard = useRequestGuard();
+  const validationGuard = useRequestGuard();
 
   const loadDatasetsList = async () => {
     try {
@@ -86,18 +91,26 @@ export const DatasetScreen: React.FC = () => {
   };
 
   const loadDatasetDetails = async (id: string) => {
+    const ticket = detailsGuard();
+    validationGuard(); // a validation still running for the previously selected dataset is now obsolete
+    setValidating(false);
     setLoading(true);
     setErrorMsg(null);
     setErrorCategory(null);
+    setDatasetMetadata(null);
+    setDatasetPreview(null);
+    setDatasetValidation(null);
     try {
-      const meta = await api.getDatasetMetadata(id);
+      const meta = await api.getDatasetMetadata(id, ticket.signal);
+      if (!ticket.isCurrent()) return;
       setDatasetMetadata(meta);
       const targetLabel = meta.label_col || labelCol;
       const targetBenign = meta.benign_label || benignLabel;
       if (meta.label_col) setLabelCol(meta.label_col);
       if (meta.benign_label) setBenignLabel(meta.benign_label);
 
-      const prev = await api.getDatasetPreview(id, 25);
+      const prev = await api.getDatasetPreview(id, 25, ticket.signal);
+      if (!ticket.isCurrent()) return;
       setDatasetPreview(prev);
 
       // Auto-validate standard benchmark samples
@@ -105,10 +118,11 @@ export const DatasetScreen: React.FC = () => {
         runValidation(id, targetLabel, targetBenign);
       }
     } catch (err: any) {
+      if (!ticket.isCurrent() || isAbortError(err)) return;
       setErrorCategory("LOAD_ERROR");
       setErrorMsg(err.message || "Failed to load dataset details");
     } finally {
-      setLoading(false);
+      if (ticket.isCurrent()) setLoading(false);
     }
   };
 
@@ -133,6 +147,7 @@ export const DatasetScreen: React.FC = () => {
 
   const runValidation = async (id: string, lbl: string, bng: string) => {
     if (!id) return;
+    const ticket = validationGuard();
     setValidating(true);
     setErrorMsg(null);
     setErrorCategory(null);
@@ -152,11 +167,14 @@ export const DatasetScreen: React.FC = () => {
         benign_label: bng,
         seed: effectiveSeed,
         max_rows_per_class: maxRows,
-      });
+      }, ticket.signal);
+      if (!ticket.isCurrent()) return;
       setDatasetValidation(valRes);
       setProfile(null);
       if (valRes.valid) {
-        api.getDatasetProfile(id).then(setProfile).catch(() => setProfile(null));
+        api.getDatasetProfile(id, ticket.signal)
+          .then((pr) => { if (ticket.isCurrent()) setProfile(pr); })
+          .catch(() => { if (ticket.isCurrent()) setProfile(null); });
       }
       if (!valRes.valid) {
         setErrorCategory("PARAM_ERROR");
@@ -167,6 +185,7 @@ export const DatasetScreen: React.FC = () => {
         );
       }
     } catch (err: any) {
+      if (!ticket.isCurrent() || isAbortError(err)) return;
       setErrorCategory("SERVER_ERROR");
       setErrorMsg(err.message || "Validation request failed");
       setDatasetValidation({
@@ -178,7 +197,7 @@ export const DatasetScreen: React.FC = () => {
         warnings: [err.message || "Failed to validate dataset schema"],
       });
     } finally {
-      setValidating(false);
+      if (ticket.isCurrent()) setValidating(false);
     }
   };
 
@@ -361,7 +380,7 @@ export const DatasetScreen: React.FC = () => {
       {/* STEP 3 — DATA PREPROCESSING (Prepare Your Dataset)                         */}
       {/* ========================================================================= */}
       {currentStep === "3_PREPROCESSING" && (
-        <PreprocessingStep datasetMetadata={datasetMetadata} navigate={navigate} setActiveStage={setActiveStage} setCurrentStep={setCurrentStep} />
+        <PreprocessingStep datasetMetadata={datasetMetadata} profile={profile} navigate={navigate} setActiveStage={setActiveStage} setCurrentStep={setCurrentStep} />
       )}
     </div>
   );

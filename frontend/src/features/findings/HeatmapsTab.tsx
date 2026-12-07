@@ -1,6 +1,7 @@
 import { ClassAuditResult } from "@/types/api";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
 import { SfiDecayPlot } from "@/features/diagnostics/SfiDecayPlot";
+import { fmtNum, fmtPct } from "@/utils/format";
 
 interface HeatmapsTabProps {
   activeClass: string;
@@ -99,19 +100,19 @@ export const HeatmapsTab: React.FC<HeatmapsTabProps> = ({ activeClass, available
                   </td>
                   <td className="py-2.5 px-2 text-center text-txt-muted">{c.n}</td>
                   <td className={`py-2.5 px-2 text-center ${getCellClass(ugt, 0.4, 0.8)}`}>
-                    {ugt !== null && ugt !== undefined ? ugt.toFixed(2) : "—"}
+                    {fmtNum(ugt, 2, "—")}
                   </td>
                   <td className={`py-2.5 px-2 text-center ${getCellClass(wl, 0.4, 0.8)}`}>
-                    {wl !== null && wl !== undefined ? wl.toFixed(2) : "—"}
+                    {fmtNum(wl, 2, "—")}
                   </td>
                   <td className={`py-2.5 px-2 text-center ${getCellClass(hdf, 0.5, 0.8)}`}>
-                    {hdf !== null && hdf !== undefined ? hdf.toFixed(2) : "—"}
+                    {fmtNum(hdf, 2, "—")}
                   </td>
                   <td className={`py-2.5 px-2 text-center ${getCellClass(pdd, 0.5, 0.85)}`}>
-                    {pdd !== null && pdd !== undefined ? pdd.toFixed(2) : "—"}
+                    {fmtNum(pdd, 2, "—")}
                   </td>
                   <td className={`py-2.5 px-2 text-center ${getCellClass(tc, 0.3, 0.6)}`}>
-                    {tc !== null && tc !== undefined ? tc.toFixed(2) : "—"}
+                    {fmtNum(tc, 2, "—")}
                   </td>
                   <td className="py-2.5 px-2 text-center">
                     {sfiFlag ? (
@@ -125,13 +126,13 @@ export const HeatmapsTab: React.FC<HeatmapsTabProps> = ({ activeClass, available
                     )}
                   </td>
                   <td className={`py-2.5 px-2 text-center ${getCellClass(sfiDelta, 0.2, 0.4)}`}>
-                    {sfiDelta !== null && sfiDelta !== undefined ? sfiDelta.toFixed(3) : "—"}
+                    {fmtNum(sfiDelta, 3, "—")}
                   </td>
                   <td className={`py-2.5 px-2 text-center ${getCellClass(ggiGap, 0.1, 0.25)}`}>
-                    {ggiGap !== null && ggiGap !== undefined ? ggiGap.toFixed(3) : "—"}
+                    {fmtNum(ggiGap, 3, "—")}
                   </td>
                   <td className={`py-2.5 px-2 text-center ${getCellClass(lor, 1.5, 3.0)}`}>
-                    {lor !== null && lor !== undefined ? lor.toFixed(2) : "—"}
+                    {fmtNum(lor, 2, "—")}
                   </td>
                 </tr>
               );

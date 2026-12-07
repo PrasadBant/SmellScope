@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { MetricCard } from "@/components/ui/MetricCard";
 import { SfiDecayPlot } from "@/features/diagnostics/SfiDecayPlot";
 import { FlagChecklist } from "./shared";
+import { fmtNum, fmtPct } from "@/utils/format";
 
 interface SfiStepProps {
   classData: ClassAuditResult;
@@ -58,7 +59,7 @@ export const SfiStep: React.FC<SfiStepProps> = ({ classData, setCurrentStep, set
         <div className="space-y-1">
           <p className="font-bold">Significant Shortcut Sensitivity Detected</p>
           <p className="leading-relaxed">
-            Model demonstrates excessive recall collapse upon perturbing feature "{classData.sfi.top_features[0]}" (z = {classData.sfi.z !== null ? classData.sfi.z.toFixed(2) : "N/A"} &ge; 2.0). This indicates severe predictive dependency on a dataset-specific artifact.
+            Model demonstrates excessive recall collapse upon perturbing feature "{classData.sfi.top_features[0]}" (z = {fmtNum(classData.sfi.z, 2)} &ge; 2.0). This indicates severe predictive dependency on a dataset-specific artifact.
           </p>
         </div>
       </div>
@@ -71,15 +72,15 @@ export const SfiStep: React.FC<SfiStepProps> = ({ classData, setCurrentStep, set
     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
       <MetricCard
         title="Shortcut Fragility Index (SFI)"
-        value={classData.sfi.sfi_top !== null ? classData.sfi.sfi_top.toFixed(3) : "N/A"}
+        value={fmtNum(classData.sfi.sfi_top, 3)}
         subtitle={classData.sfi.flag ? "Suspicion criteria triggered" : "Within null bounds"}
         evidenceType="measured"
         icon={<TrendingDown className="h-4 w-4 text-status-warning" />}
       />
       <MetricCard
         title="Null Mean Fragility"
-        value={classData.sfi.sfi_null_mean !== null ? classData.sfi.sfi_null_mean.toFixed(3) : "N/A"}
-        subtitle={`z-score: ${classData.sfi.z !== null ? classData.sfi.z.toFixed(2) : "N/A"} (${classData.sfi.n_null_draws ?? "?"} null draws)`}
+        value={fmtNum(classData.sfi.sfi_null_mean, 3)}
+        subtitle={`z-score: ${fmtNum(classData.sfi.z, 2)} (${classData.sfi.n_null_draws ?? "?"} null draws)`}
         evidenceType="measured"
         icon={<Layers className="h-4 w-4 text-accent-secondary" />}
       />
@@ -138,13 +139,13 @@ export const SfiStep: React.FC<SfiStepProps> = ({ classData, setCurrentStep, set
                       Category {cat}
                     </td>
                     <td className="p-3 text-center text-txt-primary font-bold">
-                      {isTop && classData.sfi.sfi_top !== null ? classData.sfi.sfi_top.toFixed(3) : "—"}
+                      {isTop && fmtNum(classData.sfi.sfi_top, 3, "—")}
                     </td>
                     <td className="p-3 text-center text-txt-muted">
-                      {classData.sfi.sfi_null_mean !== null ? classData.sfi.sfi_null_mean.toFixed(3) : "—"}
+                      {fmtNum(classData.sfi.sfi_null_mean, 3, "—")}
                     </td>
                     <td className="p-3 text-center text-txt-secondary font-bold">
-                      {isTop && classData.sfi.z !== null ? classData.sfi.z.toFixed(2) : "—"}
+                      {isTop && fmtNum(classData.sfi.z, 2, "—")}
                     </td>
                     <td className="p-3 text-center">
                       {isTop && classData.sfi.flag ? (

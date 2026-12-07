@@ -11,6 +11,7 @@ import { OverviewTab } from "./OverviewTab";
 import { ClassDeepDiveTab } from "./ClassDeepDiveTab";
 import { HeatmapsTab } from "./HeatmapsTab";
 import { RecommendationsTab } from "./RecommendationsTab";
+import { useRequestGuard, isAbortError } from "@/hooks/useRequestGuard";
 
 
 
@@ -36,17 +37,20 @@ export const FindingsScreen: React.FC = () => {
     "data_quality" | "nids_suitability" | "shortcut_risk" | "evaluation_reliability"
   >("data_quality");
 
+  const scoresGuard = useRequestGuard();
   useEffect(() => {
+    setScoresData(null); // never show another run's scores while this one loads
     if (!activeRunId) return;
+    const ticket = scoresGuard();
     setLoadingScores(true);
     api
-      .getDatasetScores(activeRunId)
-      .then((data) => setScoresData(data))
+      .getDatasetScores(activeRunId, ticket.signal)
+      .then((data) => { if (ticket.isCurrent()) setScoresData(data); })
       .catch((err) => {
-        console.warn("Could not load dynamic dataset scores:", err);
+        if (!isAbortError(err)) console.warn("Could not load dynamic dataset scores:", err);
       })
-      .finally(() => setLoadingScores(false));
-  }, [activeRunId]);
+      .finally(() => { if (ticket.isCurrent()) setLoadingScores(false); });
+  }, [activeRunId, scoresGuard]);
 
   const availableClasses: ClassAuditResult[] = useMemo(() => {
     if (!latestRunResult || !latestRunResult.classes) return [];

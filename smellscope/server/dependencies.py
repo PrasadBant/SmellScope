@@ -128,6 +128,43 @@ class DatasetRegistry:
             if dataset_id not in self._metadata:
                 self._metadata[dataset_id] = self._raw_files[dataset_id]
 
+    def rehydrate_from_run(self, dataset_id: str, run_dataset: Dict[str, Any], split: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        """Reload an uploaded dataset after a restart, strictly from what the run recorded about it.
+
+        The original upload is found by its registry id, accepted only if its SHA-256 equals the fingerprint stored with
+        the run, loaded with the run's recorded label column, benign class, row cap and seed, and accepted only if every
+        row id of the run's persisted split exists in the result. Anything else returns None; no other dataset is ever
+        substituted.
+        """
+        import hashlib
+        label_col, benign = run_dataset.get("label_col"), run_dataset.get("benign_label")
+        expected_sha = run_dataset.get("sha256")
+        if not (dataset_id and label_col and benign and expected_sha) or not dataset_id.startswith("ds_"):
+            return None
+        upload_dir = Path(os.environ.get("SMELLSCOPE_DATA_DIR", "./data")) / "uploads"
+        matches = sorted(upload_dir.glob(f"{dataset_id}_*")) if upload_dir.exists() else []
+        if len(matches) != 1:
+            return None
+        h = hashlib.sha256()
+        with open(matches[0], "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        if h.hexdigest() != expected_sha:
+            return None
+        sub = run_dataset.get("subsample") or {}
+        cfg = {"sampling": {"max_rows_per_class": sub.get("max_rows_per_class", 20000)}, "seed": sub.get("seed", 42)}
+        try:
+            loaded = load_dataset(path_or_sample_id=str(matches[0]), label_col=label_col, benign_label=benign, cfg=cfg)
+        except Exception:
+            return None
+        if split:
+            ids = set(int(i) for i in loaded["df"]["__row_id"])
+            needed = set(int(i) for k in ("train_ids", "val_ids", "test_ids") for i in split.get(k, []))
+            if not needed <= ids:
+                return None
+        self.register(dataset_id, loaded)
+        return self.get(dataset_id)
+
     def get_raw(self, dataset_id: str) -> Optional[Dict[str, Any]]:
         with self._lock:
             return self._raw_files.get(dataset_id)
@@ -318,6 +355,7 @@ class AuditJobManager:
                     self._transition(job, "CANCELLED")  # cancel accepted while finishing: discard the result
                     job.elapsed_seconds = round(time.time() - job.start_time, 2)
                     return
+                result.setdefault("dataset", {})["registry_id"] = job.dataset_id
                 persist_run(job.run_id, result, split)
                 job.result = result
                 self._transition(job, "COMPLETED")
@@ -343,8 +381,8 @@ class AuditJobManager:
         if (runs_dir / "results.json").exists():
             try:
                 cached_data = load_cached_run(run_id)
-                dataset_name = cached_data.get("dataset", {}).get("name", "disk_cached")
-                job = AuditJob(run_id=run_id, dataset_id=dataset_name)
+                run_ds = cached_data.get("dataset", {})
+                job = AuditJob(run_id=run_id, dataset_id=run_ds.get("registry_id") or run_ds.get("name", "disk_cached"))
                 job.status = "COMPLETED"
                 job.progress_percent = 100.0
                 job.result = cached_data
@@ -365,6 +403,14 @@ class AuditJobManager:
         return None
 
     def list_jobs(self) -> List[AuditJob]:
+        """Live jobs plus completed runs found on disk, so history survives a restart (newest first)."""
+        runs_dir = Path(os.environ.get("SMELLSCOPE_HOME", "./runs"))
+        if runs_dir.exists():
+            with self._lock:
+                known = set(self._jobs)
+            for d in sorted(runs_dir.iterdir(), key=lambda p: p.stat().st_mtime):
+                if d.is_dir() and d.name not in known and (d / "results.json").exists():
+                    self.get_job(d.name)   # loads and caches the persisted run; skips unreadable ones
         with self._lock:
             return list(self._jobs.values())
 
@@ -398,16 +444,19 @@ class RemediationSessionManager:
             )
         ds = self._dataset_reg.get(job.dataset_id)
         if not ds:
-            # Try to find a sample dataset or fallback
-            all_ds = self._dataset_reg.list_all()
-            if all_ds:
-                ds = self._dataset_reg.get(all_ds[0]["dataset_id"])
+            # After a restart the in-memory registry is empty. Rebuild the run's own dataset from its recorded
+            # fingerprint; never fall back to a different dataset, which would silently repair or compare the wrong data.
+            ds = self._dataset_reg.rehydrate_from_run(job.dataset_id, job.result.get("dataset", {}), job.split)
 
         if not ds:
             raise SmellScopeError(
                 code=E_FILE,
-                message=f"Dataset for run '{run_id}' not available.",
-                details={"run_id": run_id},
+                message=(
+                    f"The dataset for run '{run_id}' is not available (the original upload is missing or no longer "
+                    "matches the fingerprint recorded with the run). The run's findings remain readable; to repair or "
+                    "compare it, upload the same file again and re-run the audit."
+                ),
+                details={"run_id": run_id, "dataset_id": job.dataset_id},
             )
 
         split = job.split or make_locked_split(ds)

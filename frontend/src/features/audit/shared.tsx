@@ -1,6 +1,8 @@
 import React from "react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
 import { METRIC_EXPLANATIONS, HeuristicKey } from "@/utils/explanations";
+import { fmtNum, fmtPct } from "@/utils/format";
+export { fmtPct };
 
 export type AuditSubStep = "4_HEURISTICS" | "5_BASELINE" | "6_SFI" | "7_GGI" | "8_LOGS";
 
@@ -8,7 +10,7 @@ export type AuditSubStep = "4_HEURISTICS" | "5_BASELINE" | "6_SFI" | "7_GGI" | "
 export const FlagChecklist: React.FC<{ sfi: any }> = ({ sfi }) => {
   const fc = sfi.flag_conditions ?? {};
   const na = sfi.sfi_top === null || sfi.sfi_top === undefined;
-  const fmt = (v: number | null | undefined, d = 2) => (typeof v === "number" ? v.toFixed(d) : "N/A");
+  const fmt = (v: number | null | undefined, d = 2) => fmtNum(v, d);
   const rows: { label: string; met: boolean | null; detail: string }[] = [
     { label: "Single-feature dominance is high (HDF ≥ 0.90)", met: na ? null : !!fc.hdf_high, detail: "" },
     { label: "Fragility exceeds the null (ΔSFI > 0)", met: na || sfi.delta == null ? null : sfi.delta > 0, detail: `ΔSFI = ${fmt(sfi.delta, 3)}` },
@@ -54,8 +56,7 @@ export const FlagChecklist: React.FC<{ sfi: any }> = ({ sfi }) => {
 };
 
 /** Partition metrics are read from the partition's own measured fields only; a missing value is "N/A", never another partition's number. */
-export const fmtPct = (v: number | null | undefined) => (typeof v === "number" ? `${(v * 100).toFixed(1)}%` : "N/A");
-export const fmtRoc = (v: number | null | undefined) => (typeof v === "number" ? v.toFixed(3) : "N/A");
+export const fmtRoc = (v: number | null | undefined) => (fmtNum(v, 3));
 
 export const getHeuristicColor = (val: number | null, heur: HeuristicKey) => {
   if (val === null || val === undefined) return "bg-bg-elevated/40 text-txt-muted border-border";

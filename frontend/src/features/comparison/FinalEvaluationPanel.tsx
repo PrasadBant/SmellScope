@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Lock, RefreshCw } from "lucide-react";
 import { api } from "@/api/client";
+import { useRequestGuard, isAbortError } from "@/hooks/useRequestGuard";
 import { Button } from "@/components/ui/Button";
+import { fmtPct, fmtSignedPoints } from "@/utils/format";
 
 const METRICS: { key: string; label: string }[] = [
   { key: "acc", label: "Accuracy" },
@@ -11,8 +13,8 @@ const METRICS: { key: string; label: string }[] = [
   { key: "fpr", label: "False-positive rate" },
 ];
 
-const pct = (v: unknown) => (typeof v === "number" ? `${(v * 100).toFixed(2)}%` : "N/A");
-const signed = (v: unknown) => (typeof v === "number" ? `${v >= 0 ? "+" : ""}${(v * 100).toFixed(2)} pts` : "N/A");
+const pct = (v: unknown) => fmtPct(v as number | null | undefined, 2);
+const signed = (v: unknown) => fmtSignedPoints(v as number | null | undefined);
 
 const STATUS_TEXT: Record<string, string> = {
   FINALIZED: "Finalized",
@@ -32,18 +34,21 @@ export const FinalEvaluationPanel: React.FC<{ runId: string }> = ({ runId }) => 
   const [error, setError] = useState<string | null>(null);
   const [needsNewProtocol, setNeedsNewProtocol] = useState(false);
 
+  const guard = useRequestGuard();
   const refresh = useCallback(async () => {
+    const ticket = guard();
     try {
-      const res = await api.getFinalEvaluations(runId);
-      setProtocols(res.protocols ?? []);
+      const res = await api.getFinalEvaluations(runId, ticket.signal);
+      if (ticket.isCurrent()) setProtocols(res.protocols ?? []);
     } catch (e: any) {
-      setError(e.message);
+      if (ticket.isCurrent() && !isAbortError(e)) setError(e.message);
     } finally {
-      setLoaded(true);
+      if (ticket.isCurrent()) setLoaded(true);
     }
-  }, [runId]);
+  }, [runId, guard]);
 
   useEffect(() => {
+    setProtocols([]);
     setLoaded(false);
     setNeedsNewProtocol(false);
     setError(null);

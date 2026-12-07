@@ -14,6 +14,7 @@ import { useAuditContext } from "@/stores/AuditContext";
 import { api } from "@/api/client";
 import { cn } from "@/utils/cn";
 import { AuditStatus } from "@/types/api";
+import { fmtNum } from "@/utils/format";
 
 const STATUS_STYLES: Record<string, string> = {
   COMPLETED: "bg-emerald-500/20 text-emerald-400 border-emerald-500/30",
@@ -51,7 +52,7 @@ export const HistoryScreen: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 max-w-6xl mx-auto">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -141,7 +142,7 @@ export const HistoryScreen: React.FC = () => {
                     {run.status === "RUNNING" && (
                       <div className="flex items-center gap-1 text-xs text-blue-400">
                         <Loader2 className="h-3 w-3 animate-spin" />
-                        {run.progress_percent?.toFixed(0)}%
+                        {fmtNum(run.progress_percent, 0, "—")}%
                       </div>
                     )}
                     {run.status === "FAILED" && (

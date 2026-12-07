@@ -70,5 +70,12 @@ This register records every file reorganized, consolidated, simplified, or prese
 | `app.py` Streamlit fallback | Removed | See the dependency note above; no import, script or test referenced it. |
 | Root `smellscope_nids_synthetic_test.csv` | Removed | Byte-identical (md5 `938bf03c…`) to `data/samples/smellscope_nids_synthetic_test.csv`, which is what the code and E2E tests read. |
 | `graphify-out/` | Kept untracked | Already in `.gitignore`; a local development aid, not shipped. |
-| `PROJECT_OVERVIEW.md`, `cached_results/`, `data/samples/sample_cicids2017.csv`, `sample_flows.csv`, `synthetic_planted_sample.{csv,parquet}` | **Preserved, left untracked, not deleted** | These are the repository owner's files (16-72 KB). Ownership and intended retention could not be established from the code (nothing references them), so they were neither committed nor removed. Decide whether to track or delete them. |
+| `data/samples/synthetic_planted_sample.{csv,parquet}` | **Required sample (referenced by code); left untracked** | `smellscope/api/__init__.py` lists it as sample `synthetic_planted_sample` and loads it when present. The repository owner has not committed it, so a fresh clone lacks that sample (the tracked `cic2017_sample_planted` and `smellscope_nids_synthetic_test` samples are unaffected). Tracking it is the owner's call (70 KB + 39 KB). |
+| `data/samples/sample_cicids2017.csv`, `data/samples/sample_flows.csv` | **Duplicate of each other (byte-identical, 777 B); left untracked** | A 10-row demo flow table, referenced only by the `cached_results/` JSON files as the source name `sample_flows.csv`. No code loads either file. Not deleted: provenance of the demo cannot be established. |
+| `cached_results/` | **Uncertain: possibly a generated demo cache; left untracked, not ignored** | `config/default.yaml` names the directory and `load_cached_run` falls back to it, but both JSON files (identical, dated 18 Nov) were not produced by any current code path, and they are the only content. Because it may be an intended demo fixture, it is not git-ignored. |
+| `PROJECT_OVERVIEW.md` | **Tracked** | Committed earlier in this branch. |
+
+Nothing was added to `.gitignore` in this pass: no untracked file could be confirmed as purely generated output. Repository URL: the README
+(`https://github.com/PrasadBant/SmellScope`) matches `git remote -v` for `origin`, and a push to it succeeded earlier in the work, so it is verified against the
+local remote configuration (not against the live hosting page).
 | `runs/`, `reports/`, `data/uploads/`, caches, `node_modules/`, `dist/` | Ignored | Already in `.gitignore`. |

@@ -107,8 +107,12 @@ export const AuditProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   });
 
   // When dataset changes, invalidate stale audit results and downstream states
+  // Incremented whenever the user changes dataset or resets the audit, so a slow hydration started earlier
+  // cannot overwrite the newer selection when its response finally arrives.
+  const selectionEpoch = React.useRef(0);
   const setActiveDatasetId = (id: string | null) => {
     if (id !== activeDatasetId) {
+      selectionEpoch.current += 1;
       setLatestRunResult(null);
       setActiveRunId(null);
       setActiveStatus(null);
@@ -121,6 +125,7 @@ export const AuditProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const resetAuditState = () => {
+    selectionEpoch.current += 1;
     setLatestRunResult(null);
     setActiveRunId(null);
     setActiveStatus(null);
@@ -156,6 +161,7 @@ export const AuditProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Global hydration of completed audit records on initial application load
   useEffect(() => {
     let cancelled = false;
+    const epochAtStart = selectionEpoch.current;
     const hydrateActiveRun = async () => {
       try {
         let runIdToLoad = activeRunId;
@@ -170,7 +176,7 @@ export const AuditProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
         if (runIdToLoad && !latestRunResult) {
           const res = await api.getAuditResults(runIdToLoad);
-          if (!cancelled) {
+          if (!cancelled && selectionEpoch.current === epochAtStart) {
             setActiveRunId(runIdToLoad);
             setLatestRunResult(res);
             // Keep the sidebar/context truthful: a restored run belongs to a known dataset.

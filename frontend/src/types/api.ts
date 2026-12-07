@@ -30,6 +30,9 @@ export interface DatasetMetadata {
   n_rows_raw: number;
   n_rows_loaded: number;
   dropped_inf_nan: number;
+  rows_dropped_missing_label?: number;
+  rows_sampled_out?: number;
+  max_rows_per_class?: number | null;
   label_col: string;
   benign_label: string;
   schema_id: string;
