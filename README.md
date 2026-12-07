@@ -196,16 +196,23 @@ curl http://127.0.0.1:8000/api/v1/health
 
 ### Comprehensive Test Suite
 ```bash
-# Execute Python scientific and API test suites
+# Python scientific, API, security, cancellation and scenario suites (259 tests)
 python -m pytest tests -v
 
-# Run frontend type checking and component tests
+# Frontend type checking and unit tests (61 tests)
 cd frontend
 npm run typecheck
 npm test
 
-# Run browser end-to-end integration tests (requires server running)
+# Browser end-to-end tests (30 tests). Playwright builds nothing: run `npm run build` first.
+# It starts its own isolated server on port 8765 with temporary storage, so it never touches ./runs.
+npm run build
 npx playwright test
+
+# Reproduce the research experiments (outputs are written to docs/research/E*_results.md)
+python experiments/e1_reproduction.py
+python experiments/e2_planted_shortcut.py
+python experiments/e5_generalisation_gap.py
 ```
 
 ---
@@ -233,7 +240,7 @@ SmellScope/
 │
 ├── frontend/                      # React + TypeScript + Vite workstation
 │   ├── src/
-│   │   ├── features/              # Feature screens (Home, Audit, Findings, Improvement, Reports)
+│   │   ├── features/              # One folder per workspace (home, dataset, audit, findings, improvement, comparison, reports, history, settings)
 │   │   ├── components/            # Reusable UI widgets and RSM Safety components
 │   │   ├── layouts/               # Application shell and workflow progress bar
 │   │   └── stores/                # Centralized state management

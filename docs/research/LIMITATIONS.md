@@ -32,3 +32,13 @@ When these columns are absent from custom datasets, the corresponding heuristic 
 ## 4. Remediation vs Real-World Retraining
 
 Dataset remediation (R1 feature ablation, R2 flow filtering) is intended to demonstrate shortcut vulnerability and test what-if hypotheses. In actual operational deployments, mitigating dataset shortcuts ideally requires improving data collection procedures at the physical testbed layer rather than post-hoc mathematical filtering alone.
+
+---
+
+## 5. What a clean result does and does not mean
+
+- An unflagged class is **not** certified safe. SFI tests one family of shortcuts (features whose removal collapses recall) at a stated power; a class with fewer than `min_test_examples` evaluation samples is reported as not evaluated, with the reason, and is never scored as zero.
+- Development comparisons are measured on the validation partition. Only the final evaluation scores the locked test, once per partition scope; repeating it is a replay.
+- One seed and one split underlie every result. Differences smaller than seed-to-seed variation are not evidence of improvement.
+- Rows are capped at 20,000 per class (seeded sample) for tractability; the cap and the number of rows analysed are disclosed in Findings and in the report.
+- Bundled benchmarks are subsets or synthetic generators, so E1 compares reimplemented heuristics on synthetic stand-ins against published values; it is not a reproduction on the original corpora.
