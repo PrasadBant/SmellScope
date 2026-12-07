@@ -30,3 +30,29 @@ def test_orchestrated_audit_classifies_features_using_dataset_schema():
     assert by_feature["Init_Win_bytes_backward"] == "B"
     assert by_feature["Total Fwd Packets"] == "C"
     assert by_feature["Flow Bytes/s"] == "UNMAPPED"
+
+
+import pytest
+import yaml
+from pathlib import Path
+
+
+@pytest.mark.parametrize("schema,file", [("cic-ids-2017", "taxonomy_cic2017.yaml"), ("unsw-nb15", "taxonomy_unsw.yaml")])
+def test_every_declared_override_resolves_to_its_own_category(schema, file):
+    tax = yaml.safe_load((Path(__file__).resolve().parents[2] / "config" / file).read_text(encoding="utf-8"))
+    expected = {}
+    for cat in "abcd":
+        for name in tax[f"category_{cat}"].get("overrides", []):
+            expected[name] = cat.upper()
+    got = classify_features(list(expected), schema_id=schema, cfg=load_config())
+    assert got == expected
+
+
+@pytest.mark.parametrize("schema", ["cic-ids-2017", "unsw-nb15", "unknown", "some-future-schema"])
+def test_unrecognised_features_stay_unmapped_never_guessed(schema):
+    cats = classify_features(["zzz_custom_metric", "Feature 17", "x"], schema_id=schema, cfg=load_config())
+    assert set(cats.values()) == {"UNMAPPED"}
+
+
+def test_unknown_schema_classifies_nothing():
+    assert set(classify_features(["Destination Port"], schema_id="unknown", cfg=load_config()).values()) == {"UNMAPPED"}
