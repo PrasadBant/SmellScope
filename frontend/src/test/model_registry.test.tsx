@@ -54,6 +54,9 @@ const { mockRunResult, mockComparisonData } = vi.hoisted(() => ({
     dataset: { name: "cic2017_sample_planted", sha256: "abc123def456" },
   },
   mockComparisonData: {
+    applied_transformations: [
+      { name: "Deduplicate", problem: "Duplicates", action: "DEDUPLICATE_TRAIN", affected_records: 20, affected_features: [], reason: "r", impact_on_metric: "i", negative_side_effect: "n" },
+    ],
     scores: {
       before: { scoring_version: "1.0.0", overall_score: 65 },
       after: { scoring_version: "1.0.0", overall_score: 82 },

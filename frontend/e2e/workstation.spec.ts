@@ -245,7 +245,7 @@ test.describe("SmellScope 2.1 Complete Guided Scientific Workflow E2E Verificati
     }
 
     // Verify Comparison screen
-    await expect(page.getByText(/Dataset Comparison|No Comparison Data Yet/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/Dataset Comparison|No Repair Applied/i)).toBeVisible({ timeout: 15000 });
 
     // Navigate to History
     await page.goto("/history");
@@ -265,7 +265,7 @@ test.describe("SmellScope 2.1 Complete Guided Scientific Workflow E2E Verificati
     await page.goto("/comparison");
 
     // Check that Comparison screen or empty state loaded
-    await expect(page.getByText(/Dataset Comparison|No Comparison Data Yet/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/Dataset Comparison|No Repair Applied/i)).toBeVisible({ timeout: 15000 });
 
     // If Comparison screen is active, test saving model and registry
     const saveModelBtn = page.getByRole("button", { name: /Save Trained Model/i });

@@ -257,13 +257,17 @@ export const ComparisonScreen: React.FC = () => {
     );
   }
 
-  if (notAvailable || !data) {
+  // With no repair in force (never applied, or rolled back) original and "corrected" are the same data:
+  // showing zero-change tables and a Download button that has nothing to download would mislead.
+  const noActiveRepair = !!data && (data.applied_transformations?.length ?? 0) === 0;
+
+  if (notAvailable || !data || noActiveRepair) {
     return (
       <div className="space-y-6">
         <EmptyState
           icon={BarChart2}
-          title="No Comparison Data Yet"
-          description="Apply repair recommendations in the Improvement Centre to generate a before/after comparison."
+          title="No Repair Applied"
+          description="Apply repair recommendations in the Improvement Centre to compare the original and the corrected dataset. You can still run the final evaluation on the original data below."
         >
           <Button variant="primary" onClick={() => navigate("/improvement")}>
             <Wrench className="h-3.5 w-3.5 mr-1" />
@@ -833,7 +837,7 @@ export const ComparisonScreen: React.FC = () => {
             className="gap-2"
             onClick={() => navigate("/reports")}
           >
-            Generate Final Audit Certificate <ArrowRight className="h-4 w-4" />
+            Continue to Reports <ArrowRight className="h-4 w-4" />
           </Button>
           <Button
             variant="primary"
