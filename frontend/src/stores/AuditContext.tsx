@@ -75,7 +75,7 @@ export const AuditProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return localStorage.getItem("smellscope_active_run") || null;
   });
   const [selectedClass, setSelectedClass] = useState<string | null>(() => {
-    return localStorage.getItem("smellscope_selected_class") || "PortScan";
+    return localStorage.getItem("smellscope_selected_class") || null;
   });
   const [activeStage, setActiveStage] = useState<WorkflowStage>("HOME");
   const [latestRunResult, setLatestRunResult] = useState<RunResult | null>(null);
@@ -191,6 +191,11 @@ export const AuditProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, []);
 
+  // The selection is only meaningful if that class exists in the current result; otherwise the first
+  // audited class applies. Screens therefore never label results with a class the run does not contain.
+  const runClasses: string[] = (latestRunResult?.classes ?? []).map((c: any) => c.class);
+  const effectiveSelectedClass = selectedClass && runClasses.includes(selectedClass) ? selectedClass : runClasses[0] ?? null;
+
   return (
     <AuditContext.Provider
       value={{
@@ -198,7 +203,7 @@ export const AuditProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setActiveDatasetId,
         activeRunId,
         setActiveRunId,
-        selectedClass,
+        selectedClass: effectiveSelectedClass,
         setSelectedClass,
         activeStage,
         setActiveStage,
