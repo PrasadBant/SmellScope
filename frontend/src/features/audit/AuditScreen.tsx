@@ -32,6 +32,55 @@ import { ClassAuditResult } from "@/types/api";
 
 type AuditSubStep = "4_HEURISTICS" | "5_BASELINE" | "6_SFI" | "7_GGI" | "8_LOGS";
 
+/** The preregistered suspicion rule, shown as a checklist of the measured values (never a bare verdict). */
+const FlagChecklist: React.FC<{ sfi: any }> = ({ sfi }) => {
+  const fc = sfi.flag_conditions ?? {};
+  const na = sfi.sfi_top === null || sfi.sfi_top === undefined;
+  const fmt = (v: number | null | undefined, d = 2) => (typeof v === "number" ? v.toFixed(d) : "N/A");
+  const rows: { label: string; met: boolean | null; detail: string }[] = [
+    { label: "Single-feature dominance is high (HDF ≥ 0.90)", met: na ? null : !!fc.hdf_high, detail: "" },
+    { label: "Fragility exceeds the null (ΔSFI > 0)", met: na || sfi.delta == null ? null : sfi.delta > 0, detail: `ΔSFI = ${fmt(sfi.delta, 3)}` },
+    { label: "The excess is statistically unusual (z ≥ 2.0)", met: na || sfi.z == null ? null : sfi.z >= 2, detail: `z = ${fmt(sfi.z)}` },
+    {
+      label: "The feature can plausibly be a shortcut (controllability category A or B)",
+      met: na ? null : !!fc.category_eligible,
+      detail: fc.category_c_needs_context ? "Category C: needs analyst context" : `Category ${sfi.categories?.[0] ?? "N/A"}`,
+    },
+  ];
+  return (
+    <Card data-testid="flag-checklist">
+      <CardHeader className="py-3 px-4">
+        <CardTitle className="text-sm">
+          {na ? "Shortcut suspicion: not evaluated" : sfi.flag ? "Flagged as a shortcut suspect" : "Not flagged as a shortcut suspect"}
+        </CardTitle>
+        <CardDescription>
+          A class is flagged only when every condition below holds (preregistered rule). A high HDF alone is a reason to look closer, not a verdict.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="px-4 pb-4 pt-0">
+        <ul className="space-y-1.5 text-xs">
+          {rows.map((r) => (
+            <li key={r.label} className="flex items-start gap-2">
+              <span
+                aria-label={r.met === null ? "not evaluated" : r.met ? "met" : "not met"}
+                className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                  r.met === null ? "bg-bg-elevated text-txt-muted" : r.met ? "bg-status-success/20 text-status-success" : "bg-bg-elevated text-txt-muted"
+                }`}
+              >
+                {r.met === null ? "–" : r.met ? "✓" : "✗"}
+              </span>
+              <span className="text-txt-secondary">
+                {r.label}
+                {r.detail && <span className="ml-2 font-mono text-txt-muted">{r.detail}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+};
+
 export const AuditScreen: React.FC = () => {
   const navigate = useNavigate();
   const {
@@ -845,12 +894,15 @@ export const AuditScreen: React.FC = () => {
 
           {/* SFI Zero-finding State vs Flagged State Banner */}
           {!classData.sfi.flag && !(classData.na_reasons?.["sfi"] || classData.na_reasons?.["sfi.recall_baseline"]) && (
-            <div className="p-4 rounded-xl border border-emerald-800/80 bg-emerald-950/30 text-emerald-200 text-xs flex items-start gap-3">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400 mt-0.5" />
+            <div role="status" className="p-4 rounded-xl border border-border bg-bg-elevated text-txt-secondary text-xs flex items-start gap-3">
+              <Info className="h-4 w-4 shrink-0 text-accent-secondary mt-0.5" />
               <div className="space-y-1">
-                <p className="font-bold">No Significant Shortcut Candidates Detected Under Current SFI Configuration</p>
+                <p className="font-bold text-txt-primary">Not flagged under the preregistered rule</p>
                 <p className="leading-relaxed">
-                  Perturbation across candidate features did not trigger excessive recall collapse relative to the Monte Carlo null distribution (z = {classData.sfi.z !== null ? classData.sfi.z.toFixed(2) : "0.00"} &lt; 2.0). The model demonstrates gradual, graceful degradation rather than artificial shortcut dependency.
+                  {classData.sfi.z !== null && classData.sfi.z !== undefined
+                    ? `Perturbation did not produce excess fragility beyond the Monte Carlo null (z = ${classData.sfi.z.toFixed(2)}, threshold 2.0).`
+                    : "The fragility test could not be compared with the null distribution."}{" "}
+                  This is not proof that no shortcut exists: with few validation examples for a class the test has limited power, so check the conditions below and the HDF score before trusting the class.
                 </p>
               </div>
             </div>
@@ -868,34 +920,37 @@ export const AuditScreen: React.FC = () => {
             </div>
           )}
 
+          {/* Why this class is or is not flagged: the preregistered rule, with the measured values */}
+          <FlagChecklist sfi={classData.sfi} />
+
           {/* Summary KPIs */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <MetricCard
               title="Shortcut Fragility Index (SFI)"
               value={classData.sfi.sfi_top !== null ? classData.sfi.sfi_top.toFixed(3) : "N/A"}
               subtitle={classData.sfi.flag ? "Suspicion criteria triggered" : "Within null bounds"}
-              evidenceType="synthetic"
+              evidenceType="measured"
               icon={<TrendingDown className="h-4 w-4 text-status-warning" />}
             />
             <MetricCard
               title="Null Mean Fragility"
               value={classData.sfi.sfi_null_mean !== null ? classData.sfi.sfi_null_mean.toFixed(3) : "N/A"}
               subtitle={`z-score: ${classData.sfi.z !== null ? classData.sfi.z.toFixed(2) : "N/A"} (${classData.sfi.n_null_draws ?? "?"} null draws)`}
-              evidenceType="synthetic"
+              evidenceType="measured"
               icon={<Layers className="h-4 w-4 text-accent-secondary" />}
             />
             <MetricCard
               title="Excess Fragility"
               value={classData.sfi.flag_conditions?.excess_fragility ? "DETECTED" : "NORMAL"}
               subtitle={classData.sfi.flag_conditions?.excess_fragility ? "Model collapses on perturbation" : "Gradual graceful degradation"}
-              evidenceType="synthetic"
+              evidenceType="measured"
               icon={<Activity className="h-4 w-4 text-accent-primary" />}
             />
             <MetricCard
               title="Top Candidate Feature"
               value={classData.sfi.top_features[0] || "None"}
               subtitle={`Controllability Category ${classData.sfi.categories[0] || "N/A"}`}
-              evidenceType="synthetic"
+              evidenceType="measured"
               icon={<Sliders className="h-4 w-4 text-emerald-400" />}
             />
           </div>
@@ -906,7 +961,7 @@ export const AuditScreen: React.FC = () => {
               <CardHeader className="py-3 px-4">
                 <CardTitle className="text-sm">Evaluated Shortcut Feature Candidates & Statistical Evidence</CardTitle>
                 <CardDescription>
-                  Permutation importance ranking on validation partition, evaluated under controlled test-set perturbation.
+                  Features are ranked by permutation importance on the training partition and the fragility test is evaluated on the validation partition. The locked test set is not used.
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-0 overflow-x-auto">
