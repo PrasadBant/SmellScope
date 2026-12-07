@@ -1,5 +1,7 @@
 # Methodology Changelog
 
+Current version: **1.1.0** (`config/heuristics.yaml`). The preregistration (`PREREGISTRATION.md`) is a frozen historical record and is not edited; version 1.0.0 behaviour remains reproducible with `diagnostics.partition_policy: legacy_preregistered`.
+
 The scoring methodology is versioned in `config/heuristics.yaml` (`methodology.version`). Results from different versions are not directly comparable. Preregistered criteria (`PREREGISTRATION.md`, frozen 2026-11-18) are never changed silently: any change needs an entry here with the previous definition, revised definition, reason, evidence, and impact on historical results.
 
 ## 1.0.0 — baseline (preregistered)
@@ -20,3 +22,27 @@ When the SFI null distribution has zero variance, `z` is undefined and `sfi.py` 
 ### Disclosed approximations (unchanged)
 
 WL subsamples to 5,000 rows per class pair; HDF samples 100 features when more exist. Both are seeded and recorded in the heuristic configuration.
+
+## 1.1.0 — development-partition diagnostics (2026-12-07)
+
+**Previous (1.0.0).** HDF was scored on the locked test partition, and SFI measured recall decay on it. UGT, WL, PDD, TC and GGI read every row, including locked-test rows, and the GGI preprocessor was fitted on all of them. Diagnostics feed remediation recommendations, so locked-test content could influence what is recommended.
+
+**Revised (1.1.0, policy `development`, the new default).**
+
+| Diagnostic | Rows used |
+|---|---|
+| UGT, WL, PDD, TC, GGI | train + validation only |
+| HDF | single-feature forests fitted on train, F1 and top feature taken on **validation** |
+| SFI | features ranked by permutation importance on **train**, recall decay measured on **validation**, null model on the same validation rows |
+
+No threshold, formula, seed, null size, or flag rule changed. Only the rows each diagnostic may see.
+
+**Reason.** Locked-test isolation is a non-negotiable research-integrity requirement: the locked test must not influence feature selection, thresholds, or remediation recommendations.
+
+**Evidence.** `tests/core/test_locked_test_isolation.py` scrambles only the locked-test rows (features and labels) and asserts that every diagnostic (UGT, WL, HDF, PDD, TC, SFI top features, SFI value, z, flag, GGI) is unchanged under `development`, and that the same scrambling does change results under `legacy_preregistered` (so the test can detect a leak).
+
+**Impact on historical results.** Values from 1.0.0 runs are not comparable to 1.1.0 values: HDF and SFI are now measured on validation rather than the locked test, and UGT/WL/PDD/TC/GGI exclude test rows. Each audit result records `meta.partition_policy` and `meta.methodology_version`. E2 is pinned to `legacy_preregistered` so the preregistered experiment still reproduces. The recorded E1/E2/E5 result files were not regenerated.
+
+**Still uses the locked test (by design, final evaluation only).** The baseline model evaluation block (`baseline.test`) and the perfect-accuracy investigation report locked-test performance. They are results to read, not inputs to recommendations. Repeated locked-test evaluation after each remediation is addressed in the verification workflow.
+
+**Known limitations.** GGI cross-validation fits its preprocessor on all development rows before folding, so fold-level leakage inside the development set is possible (the locked test is unaffected). With small classes the validation partition may have fewer than `sfi.min_test_examples` class rows, in which case SFI is reported not applicable instead of being computed on too little evidence.

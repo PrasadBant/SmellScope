@@ -6,6 +6,8 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import recall_score
 
+
+from smellscope.core.policy import partition_policy
 from smellscope.core.preprocess import fit_preprocessor
 from smellscope.core.taxonomy import classify_features
 
@@ -29,6 +31,7 @@ def _perturb_features(
         # Clip to pre-registered 1st-99th training quantiles
         X_pert[:, feat_idx] = np.clip(val_perturbed, q_lows[feat_idx], q_highs[feat_idx])
     return X_pert
+
 
 
 def compute_sfi(
@@ -77,6 +80,18 @@ def compute_sfi(
     va_bin = va[va[label_col].isin(valid_classes)]
     te_bin = te[te[label_col].isin(valid_classes)]
 
+    # Development policy: features are ranked on the TRAINING partition and fragility is measured on the
+    # VALIDATION partition, so the locked test never influences SFI and no rows serve both purposes.
+    # Legacy policy reproduces the preregistered protocol (rank on validation, decay on the locked test).
+    dev_policy = partition_policy(cfg) == "development"
+    if dev_policy:
+        te_bin = va_bin
+
+    n_eval_cls = int((te_bin[label_col] == cls).sum()) if len(te_bin) else 0
+    if n_eval_cls < min_test_examples:
+        na_reasons["sfi.recall_baseline"] = f"Evaluation samples for class '{cls}' ({n_eval_cls}) < min_test_examples ({min_test_examples})"
+        return _empty_sfi_result(k, deltas, default_flag_conditions), na_reasons
+
     clean_features = [c for c in feature_cols if not c.startswith("__") and c in tr_bin.columns]
     if len(clean_features) == 0:
         na_reasons["sfi"] = "No valid feature columns"
@@ -122,9 +137,10 @@ def compute_sfi(
         na_reasons["sfi.recall_baseline"] = f"Baseline test recall for class '{cls}' is 0.0"
         return _empty_sfi_result(k, deltas, default_flag_conditions, recall_baseline=0.0), na_reasons
 
-    # Step 2: Permutation importance on VALIDATION set to find top-k features
+    # Step 2: Permutation importance (validation under legacy policy, training under development policy)
+    X_rank, y_rank = (X_train, y_train) if dev_policy else (X_val, y_val)
     perm = permutation_importance(
-        rf, X_val, y_val, n_repeats=5, random_state=seed, n_jobs=-1, scoring="recall"
+        rf, X_rank, y_rank, n_repeats=5, random_state=seed, n_jobs=-1, scoring="recall"
     )
     val_importances = perm.importances_mean
     # Sort descending
@@ -298,7 +314,9 @@ def fragility_grid(
     grid_deltas = [0.0, 0.05, 0.10, 0.20, 0.30]
 
     train_ids = set(split.get("train_ids", []))
-    test_ids = set(split.get("test_ids", []))
+    # Development policy evaluates the exploratory grid on validation rows, never the locked test.
+    eval_key = "val_ids" if partition_policy(cfg) == "development" else "test_ids"
+    test_ids = set(split.get(eval_key, []))
 
     tr = df[df["__row_id"].isin(train_ids)].copy()
     te = df[df["__row_id"].isin(test_ids)].copy()

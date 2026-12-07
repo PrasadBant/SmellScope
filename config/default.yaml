@@ -1,4 +1,8 @@
 seed: 42
+diagnostics:
+  # development: diagnostics see only train+validation rows (locked test never influences findings).
+  # legacy_preregistered: methodology 1.0.0 behaviour, used only to reproduce the preregistered experiments.
+  partition_policy: development
 sampling:
   max_rows_per_class: 20000
   seed: 42
