@@ -81,10 +81,14 @@ def get_remediation_views(run_id: str) -> Dict[str, Any]:
         rebenchmark_res = remediation_session_manager.get_last_rebenchmark(run_id)
 
         # Sanitize internal IDs from views for response
-        clean_views = [
-            {k: v for k, v in view.items() if not k.startswith("_")}
-            for view in views
-        ]
+        # A rollback re-activates an existing view by appending it again; list each view once.
+        seen: set = set()
+        clean_views = []
+        for view in views:
+            if view["view_id"] in seen:
+                continue
+            seen.add(view["view_id"])
+            clean_views.append({k: v for k, v in view.items() if not k.startswith("_")})
 
         return {
             "run_id": run_id,

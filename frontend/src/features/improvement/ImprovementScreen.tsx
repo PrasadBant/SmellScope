@@ -416,9 +416,12 @@ export const ImprovementScreen: React.FC = () => {
                                       <span className="text-txt-secondary">{rec.potential_risk}</span>
                                     </div>
                                   </div>
-                                  <pre className="text-[10px] text-txt-muted overflow-auto max-h-32 font-mono bg-bg-main/60 rounded p-2">
-                                    {JSON.stringify(rec.evidence, null, 2)}
-                                  </pre>
+                                  <p className="text-xs text-txt-secondary" data-testid="rec-evidence">
+                                    <span className="text-txt-muted">Evidence: </span>
+                                    {typeof rec.evidence === "string"
+                                      ? rec.evidence
+                                      : (rec.evidence as { description?: string } | null)?.description ?? "No measured evidence recorded."}
+                                  </p>
                                 </div>
                               )}
                             </div>
