@@ -216,7 +216,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ activeClass, activeDim
 
       <Card className="p-4 space-y-1">
         <span className="text-[10px] uppercase font-bold text-txt-muted tracking-wider">3. Shortcut Suspects</span>
-        <p className={`text-xl font-bold font-mono ${sfiEvaluatedCount === 0 ? "text-txt-muted" : flaggedCount > 0 ? "text-status-block" : "text-status-success"}`}>
+        <p className={`text-xl font-bold font-mono ${sfiEvaluatedCount === 0 ? "text-txt-muted" : flaggedCount > 0 ? "text-status-block" : "text-txt-primary"}`}>
           {sfiEvaluatedCount === 0 ? "Not evaluated" : `${flaggedCount} flagged`}
         </p>
         <span className="text-[11px] text-txt-muted">

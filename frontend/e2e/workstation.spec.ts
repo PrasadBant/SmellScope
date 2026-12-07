@@ -33,7 +33,8 @@ test.describe("SmellScope 2.1 Complete Guided Scientific Workflow E2E Verificati
     ).toBeVisible();
 
     // 2. Step 1: Upload Your Dataset (Stage 01: Dataset)
-    const startAuditBtn = page.getByTestId("next-action");
+    // Overview: with no dataset chosen the recommended action is to choose one; it opens the Dataset workspace.
+    const startAuditBtn = page.getByRole("link", { name: "Dataset" }).first();
     await expect(startAuditBtn).toBeVisible();
     await startAuditBtn.click();
     await expect(page).toHaveURL(/.*\/dataset/);

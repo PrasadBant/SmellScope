@@ -37,7 +37,7 @@ export const AppShell: React.FC = () => {
   const location = useLocation();
   const [collapsedPref, setCollapsed] = useState(false);
   // Below 1024px the navigation is an overlay drawer instead of a permanent column.
-  const [compact, setCompact] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches);
+  const [compact, setCompact] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 1023px)").matches);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const collapsed = collapsedPref && !compact;
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
@@ -63,6 +63,7 @@ export const AppShell: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(max-width: 1023px)");
     const on = () => { setCompact(mq.matches); if (!mq.matches) setDrawerOpen(false); };
     mq.addEventListener("change", on);

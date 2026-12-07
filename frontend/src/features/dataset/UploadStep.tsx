@@ -31,7 +31,7 @@ export const UploadStep: React.FC<UploadStepProps> = ({ benignLabel, copiedHash,
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
       {/* Option A: Select Bundled Benchmark */}
       <Card>
-        <CardHeader className="py-3 px-4">
+        <CardHeader className="py-3 px-4 flex-wrap gap-x-4 gap-y-1">
           <CardTitle className="text-xs uppercase tracking-wider text-txt-muted flex items-center gap-2">
             <Database className="h-4 w-4 text-accent-secondary" />
             Option A · Select Benchmark Sample
@@ -106,9 +106,9 @@ export const UploadStep: React.FC<UploadStepProps> = ({ benignLabel, copiedHash,
 
       {/* Option B: Upload Custom File */}
       <Card>
-        <CardHeader className="py-3 px-4">
+        <CardHeader className="py-3 px-4 flex-wrap gap-x-4 gap-y-1">
           <CardTitle className="text-xs uppercase tracking-wider text-txt-muted flex items-center gap-2">
-            <Upload className="h-4 w-4 text-accent-primary" />
+            <Upload className="h-4 w-4 text-accent-secondary" />
             Option B · Upload Custom Supported File
           </CardTitle>
           <CardDescription>
@@ -122,7 +122,7 @@ export const UploadStep: React.FC<UploadStepProps> = ({ benignLabel, copiedHash,
               {uploading ? "Uploading & Fingerprinting..." : "Drop file here or click to browse"}
             </span>
             <span className="text-[11px] text-txt-muted mt-1">
-              Accepts .csv or .parquet files (Max upload limit: 500MB)
+              Accepts .csv or .parquet files
             </span>
             <input
               type="file"

@@ -315,7 +315,10 @@ export const AuditScreen: React.FC = () => {
       </Card>
 
       {/* Target Attack Class Selector */}
-      {availableClasses.length > 0 && (
+      {availableClasses.length === 1 && (
+        <p className="text-xs text-txt-muted">Attack class: <strong className="text-txt-primary">{availableClasses[0].class}</strong></p>
+      )}
+      {availableClasses.length > 1 && (
         <div className="flex items-center gap-2 overflow-x-auto p-2.5 rounded-xl border border-border bg-bg-card scrollbar-thin">
           <span className="text-[11px] font-semibold text-txt-muted uppercase tracking-wider px-2 shrink-0">
             Target Attack Class:
