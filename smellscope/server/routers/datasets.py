@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from smellscope.core.errors import E_FILE, E_LABEL_COLUMN, E_SCHEMA, SmellScopeError
-from smellscope.pipeline.loader import load_dataset
+from smellscope.pipeline.loader import load_dataset, read_csv_resilient
 from smellscope.pipeline.profile import compute_dataset_profile
 from smellscope.server.dependencies import dataset_registry
 from smellscope.server.schemas.models import (
@@ -120,7 +120,7 @@ async def upload_dataset(
                 columns = [str(c) for c in sample_df.columns]
                 n_rows = len(sample_df)
             else:
-                sample_df = pd.read_csv(dest_path, nrows=50)
+                sample_df, _enc = read_csv_resilient(dest_path, nrows=50)
                 columns = [str(c) for c in sample_df.columns]
                 with open(dest_path, "r", encoding="utf-8", errors="ignore") as f:
                     n_rows = max(0, sum(1 for _ in f) - 1)
