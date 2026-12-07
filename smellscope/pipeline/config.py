@@ -74,6 +74,23 @@ def load_config(config_dir: str | Path | None = None) -> Dict[str, Any]:
     return merged
 
 
+def _hash_config(cfg: Dict[str, Any]) -> str:
+    body = {k: v for k, v in cfg.items() if k != "config_hash"}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def build_run_config(overrides: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    """Full YAML configuration with per-run overrides applied and a hash that covers both.
+
+    Callers that pass only a few overrides (seed, sampling) must still run with the complete
+    configuration, otherwise the YAML (methodology version, partition policy, thresholds) is ignored
+    and the run's provenance carries no config hash.
+    """
+    merged = _deep_merge(load_config(), overrides or {})
+    merged["config_hash"] = _hash_config(merged)
+    return merged
+
+
 # Fallback mirrors config/heuristics.yaml `triage:`; used only if the config cannot be loaded.
 _DEFAULT_TRIAGE: Dict[str, float] = {
     "UGT": 0.10, "WL": 0.30, "HDF": 0.60, "PDD": 0.25, "TC": 0.85, "SFI": 0.15, "GGI": 0.10,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
 import os
 from pathlib import Path
 import threading
@@ -37,6 +38,7 @@ from smellscope.remediation.manager import (
     verify_test_integrity,
 )
 from smellscope.core.errors import E_CONFIG, E_FILE, SmellScopeError
+from smellscope.pipeline.config import build_run_config
 
 
 class DatasetRegistry:
@@ -156,6 +158,12 @@ class AuditJob:
         self.error_message: Optional[str] = None
         self.result: Optional[Dict[str, Any]] = None
         self.split: Optional[Dict[str, Any]] = None
+        self.cancel_event = threading.Event()
+        self.request_key: Optional[str] = None
+
+
+class AuditCancelled(Exception):
+    """Raised inside a running audit when cancellation was requested."""
 
 
 class AuditJobManager:
@@ -165,6 +173,33 @@ class AuditJobManager:
         self._lock = threading.Lock()
         self._jobs: Dict[str, AuditJob] = {}
         self._dataset_reg = dataset_reg
+        # Audits are CPU-heavy (random forests, Monte Carlo): bound how many run at once. Extra jobs
+        # stay QUEUED until a slot frees up.
+        try:
+            max_concurrent = max(1, int(os.environ.get("SMELLSCOPE_MAX_CONCURRENT_AUDITS", "2")))
+        except ValueError:
+            max_concurrent = 2
+        self._slots = threading.BoundedSemaphore(max_concurrent)
+
+    @staticmethod
+    def _request_key(dataset_id: str, classes: Optional[List[str]], cfg: Optional[Dict[str, Any]]) -> str:
+        payload = {"dataset_id": dataset_id, "classes": sorted(classes) if classes else None, "cfg": cfg or {}}
+        return json.dumps(payload, sort_keys=True, default=str)
+
+    def cancel_job(self, run_id: str) -> Optional[str]:
+        """Request cancellation. Returns the job status afterwards, or None if the run is unknown.
+
+        Cancellation is cooperative: a running audit stops before it starts its next class.
+        """
+        with self._lock:
+            job = self._jobs.get(run_id)
+        if job is None:
+            return None
+        if job.status in ("QUEUED", "RUNNING"):
+            job.cancel_event.set()
+            if job.status == "QUEUED":
+                job.status = "CANCELLED"
+        return job.status
 
     def start_job(
         self,
@@ -180,10 +215,16 @@ class AuditJobManager:
                 details={"dataset_id": dataset_id},
             )
 
+        request_key = self._request_key(dataset_id, classes, cfg)
         run_id = f"run_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
         job = AuditJob(run_id=run_id, dataset_id=dataset_id)
+        job.request_key = request_key
 
         with self._lock:
+            # An identical audit that is still queued or running is reused (double-click, retry).
+            for existing in self._jobs.values():
+                if existing.request_key == request_key and existing.status in ("QUEUED", "RUNNING"):
+                    return existing.run_id
             self._jobs[run_id] = job
 
         # Spawn background execution thread
@@ -203,14 +244,32 @@ class AuditJobManager:
         classes: Optional[List[str]],
         cfg: Optional[Dict[str, Any]],
     ) -> None:
+        with self._slots:
+            if job.cancel_event.is_set():
+                job.status = "CANCELLED"
+                return
+            self._execute_audit(job, ds, classes, cfg)
+
+    def _execute_audit(
+        self,
+        job: AuditJob,
+        ds: Dict[str, Any],
+        classes: Optional[List[str]],
+        cfg: Optional[Dict[str, Any]],
+    ) -> None:
         job.status = "RUNNING"
-        cfg = cfg or get_default_config()
+        job.start_time = time.time()
+        # Always run with the full YAML configuration; request fields are overrides only.
+        cfg = build_run_config(cfg)
 
         def progress_cb(current: int, total: int, cls_name: str) -> None:
+            if job.cancel_event.is_set():
+                raise AuditCancelled()
             job.current_step = current
             job.total_steps = total
             job.current_class = cls_name
-            job.progress_percent = round((current / total) * 100.0, 1) if total > 0 else 0.0
+            # The callback fires when class `current` STARTS, so only the previous classes are done.
+            job.progress_percent = round(((current - 1) / total) * 100.0, 1) if total > 0 else 0.0
             job.elapsed_seconds = round(time.time() - job.start_time, 2)
 
         try:
@@ -220,6 +279,9 @@ class AuditJobManager:
             job.result = result
             job.status = "COMPLETED"
             job.progress_percent = 100.0
+            job.elapsed_seconds = round(time.time() - job.start_time, 2)
+        except AuditCancelled:
+            job.status = "CANCELLED"
             job.elapsed_seconds = round(time.time() - job.start_time, 2)
         except SmellScopeError as sse:
             job.status = "FAILED"

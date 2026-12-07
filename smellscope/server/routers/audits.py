@@ -70,6 +70,22 @@ def list_audits() -> List[AuditStatusResponse]:
     ]
 
 
+@router.post("/{run_id}/cancel", response_model=AuditStatusResponse)
+def cancel_audit(run_id: str) -> AuditStatusResponse:
+    """Request cooperative cancellation of a queued or running audit.
+
+    A running audit stops before it starts its next attack class; completed and failed audits are
+    left untouched (HTTP 409).
+    """
+    job = audit_job_manager.get_job(run_id)
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Audit '{run_id}' not found.")
+    if job.status in ("COMPLETED", "FAILED", "CANCELLED"):
+        raise HTTPException(status_code=409, detail=f"Audit '{run_id}' is already {job.status}.")
+    audit_job_manager.cancel_job(run_id)
+    return get_audit_status(run_id)
+
+
 @router.get("/{run_id}", response_model=AuditStatusResponse)
 def get_audit_status(run_id: str) -> AuditStatusResponse:
     """Return real-time execution status, class progress, and elapsed time."""

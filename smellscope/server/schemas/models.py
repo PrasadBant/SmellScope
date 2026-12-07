@@ -120,7 +120,7 @@ class AuditStartResponse(BaseModel):
 class AuditStatusResponse(BaseModel):
     run_id: str
     dataset_id: str
-    status: str  # QUEUED, RUNNING, COMPLETED, FAILED
+    status: str  # QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED
     current_step: int
     total_steps: int
     current_class: Optional[str] = None
