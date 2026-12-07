@@ -153,6 +153,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ target_entry_id: targetEntryId }),
     }),
+  getFinalEvaluations: (runId: string) => request<any>(`/audits/${runId}/final-evaluation`),
+  runFinalEvaluation: (runId: string, body: { target_class?: string | null; new_protocol?: boolean; replicate?: boolean } = {}) =>
+    request<any>(`/audits/${runId}/final-evaluation`, { method: "POST", body: JSON.stringify(body) }),
   rebenchmark: (runId: string, targetClass?: string) =>
     request<any>(`/audits/${runId}/rebenchmark`, {
       method: "POST",

@@ -547,7 +547,7 @@ export const AuditScreen: React.FC = () => {
           <Card>
             <CardHeader className="py-3 px-4">
               <CardTitle className="text-sm flex items-center justify-between">
-                <span>Partition Metrics Breakdown (Train vs. Val vs. Locked Test)</span>
+                <span>Partition Metrics Breakdown (Train vs. Validation; locked test sealed)</span>
                 <span className="text-[11px] font-normal text-txt-muted">
                   Strict holdout invariance: 60% Train, 20% Val, 20% Test
                 </span>
@@ -648,50 +648,63 @@ export const AuditScreen: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Locked Test Partition */}
-                <div className="p-3.5 rounded-lg border border-status-success/40 bg-status-success/5 space-y-2">
-                  <div className="flex items-center justify-between border-b border-status-success/30 pb-2">
-                    <span className="text-xs font-bold text-status-success flex items-center gap-1.5">
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      Locked Test Split (20%)
+                {/* Locked test partition: shown only for the legacy policy; otherwise withheld until final evaluation */}
+                {classData.baseline.test && Object.keys(classData.baseline.test).length > 0 ? (
+                  <div className="p-3.5 rounded-lg border border-status-success/40 bg-status-success/5 space-y-2">
+                    <div className="flex items-center justify-between border-b border-status-success/30 pb-2">
+                      <span className="text-xs font-bold text-status-success flex items-center gap-1.5">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        Locked Test Split (20%)
+                      </span>
+                      <span className="text-[10px] text-status-success/80 uppercase font-mono">Holdout Standard</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                      <div>
+                        <span className="text-[10px] text-txt-muted block">Accuracy</span>
+                        <strong className="text-txt-primary">
+                          {classData.baseline.test?.accuracy !== undefined && classData.baseline.test?.accuracy !== null
+                            ? `${(classData.baseline.test.accuracy * 100).toFixed(1)}%`
+                            : classData.baseline.acc !== null ? `${(classData.baseline.acc * 100).toFixed(1)}%` : "N/A"}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-txt-muted block">Macro F1</span>
+                        <strong className="text-status-success">
+                          {classData.baseline.test?.macro_f1 !== undefined && classData.baseline.test?.macro_f1 !== null
+                            ? `${(classData.baseline.test.macro_f1 * 100).toFixed(1)}%`
+                            : classData.baseline.f1 !== null ? `${(classData.baseline.f1 * 100).toFixed(1)}%` : "N/A"}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-txt-muted block">Recall (TPR)</span>
+                        <strong className="text-txt-primary">
+                          {classData.baseline.test?.tpr !== undefined && classData.baseline.test?.tpr !== null
+                            ? `${(classData.baseline.test.tpr * 100).toFixed(1)}%`
+                            : classData.baseline.tpr !== null ? `${(classData.baseline.tpr * 100).toFixed(1)}%` : "N/A"}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-txt-muted block">Specificity (TNR)</span>
+                        <strong className="text-txt-primary">
+                          {classData.baseline.test?.tnr !== undefined && classData.baseline.test?.tnr !== null
+                            ? `${(classData.baseline.test.tnr * 100).toFixed(1)}%`
+                            : classData.baseline.tnr !== null ? `${(classData.baseline.tnr * 100).toFixed(1)}%` : "N/A"}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div data-testid="test-locked" className="p-3.5 rounded-lg border border-border bg-bg-elevated space-y-1.5">
+                    <span className="text-xs font-bold text-txt-primary flex items-center gap-1.5">
+                      <ShieldCheck className="h-3.5 w-3.5 text-accent-secondary" />
+                      Locked test split (20%): sealed
                     </span>
-                    <span className="text-[10px] text-status-success/80 uppercase font-mono">Holdout Standard</span>
+                    <p className="text-[11px] text-txt-muted leading-relaxed">
+                      Not measured during development, so it cannot steer your decisions. It is evaluated once, in the
+                      <strong className="text-txt-secondary"> final evaluation</strong> in the Verification workspace.
+                    </p>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-xs font-mono">
-                    <div>
-                      <span className="text-[10px] text-txt-muted block">Accuracy</span>
-                      <strong className="text-txt-primary">
-                        {classData.baseline.test?.accuracy !== undefined && classData.baseline.test?.accuracy !== null
-                          ? `${(classData.baseline.test.accuracy * 100).toFixed(1)}%`
-                          : classData.baseline.acc !== null ? `${(classData.baseline.acc * 100).toFixed(1)}%` : "N/A"}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-txt-muted block">Macro F1</span>
-                      <strong className="text-status-success">
-                        {classData.baseline.test?.macro_f1 !== undefined && classData.baseline.test?.macro_f1 !== null
-                          ? `${(classData.baseline.test.macro_f1 * 100).toFixed(1)}%`
-                          : classData.baseline.f1 !== null ? `${(classData.baseline.f1 * 100).toFixed(1)}%` : "N/A"}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-txt-muted block">Recall (TPR)</span>
-                      <strong className="text-txt-primary">
-                        {classData.baseline.test?.tpr !== undefined && classData.baseline.test?.tpr !== null
-                          ? `${(classData.baseline.test.tpr * 100).toFixed(1)}%`
-                          : classData.baseline.tpr !== null ? `${(classData.baseline.tpr * 100).toFixed(1)}%` : "N/A"}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-txt-muted block">Specificity (TNR)</span>
-                      <strong className="text-txt-primary">
-                        {classData.baseline.test?.tnr !== undefined && classData.baseline.test?.tnr !== null
-                          ? `${(classData.baseline.test.tnr * 100).toFixed(1)}%`
-                          : classData.baseline.tnr !== null ? `${(classData.baseline.tnr * 100).toFixed(1)}%` : "N/A"}
-                      </strong>
-                    </div>
-                  </div>
-                </div>
+                )}
               </div>
             </CardContent>
           </Card>

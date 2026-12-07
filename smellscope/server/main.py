@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from smellscope.core.errors import SmellScopeError
-from smellscope.server.routers import audits, benchmarks, datasets, health, improvement, models, remediation, reports
+from smellscope.server.routers import audits, benchmarks, datasets, final_evaluation, health, improvement, models, remediation, reports
 
 app = FastAPI(
     title="SmellScope 2.0 API",
@@ -59,6 +59,7 @@ app.include_router(health.router, prefix="/api/v1")
 app.include_router(datasets.router, prefix="/api/v1")
 app.include_router(audits.router, prefix="/api/v1")
 app.include_router(remediation.router, prefix="/api/v1")
+app.include_router(final_evaluation.router, prefix="/api/v1")
 app.include_router(reports.router, prefix="/api/v1")
 app.include_router(benchmarks.router, prefix="/api/v1")
 app.include_router(improvement.router, prefix="/api/v1")

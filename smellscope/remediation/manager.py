@@ -672,24 +672,36 @@ def rebenchmark(
     cfg: Optional[Dict[str, Any]] = None,
     target_class: Optional[str] = None,
     run_id: Optional[str] = None,
+    eval_partition: str = "validation",
 ) -> Dict[str, Any]:
-    """Re-benchmark model on locked test set before and after remediation.
+    """Re-benchmark the model before and after remediation on ONE shared evaluation partition.
 
-    Evaluates both original and remediated training states on the EXACT same locked test set.
+    ``eval_partition="validation"`` (default) is the development comparison: it never reads the
+    locked test rows. ``"test"`` is reserved for the final evaluation protocol
+    (``smellscope.evaluation.final``); call it only through that service so every exposure of the
+    locked test is recorded. Both models are always scored on exactly the same rows.
     """
+    if eval_partition not in ("validation", "test"):
+        raise ValueError(f"eval_partition must be 'validation' or 'test', got {eval_partition!r}")
     cfg = cfg or {}
     df = ds["df"]
     label_col = ds["label_col"]
     benign_label = ds["benign_label"]
     seed = split.get("seed", 42)
 
-    # Test set rows
-    test_ids = set(split["test_ids"])
-    test_df = df[df["__row_id"].isin(test_ids)].copy()
-
+    # Evaluation rows: validation for development comparisons, the locked test only for final evaluation.
     val_ids = set(split.get("val_ids", []))
-    orig_val_df = df[df["__row_id"].isin(val_ids)].copy() if val_ids else None
-    rem_val_df = df[df["__row_id"].isin(val_ids)].copy() if val_ids else None
+    if eval_partition == "test":
+        eval_ids = set(split["test_ids"])
+        orig_val_df = df[df["__row_id"].isin(val_ids)].copy() if val_ids else None
+        rem_val_df = df[df["__row_id"].isin(val_ids)].copy() if val_ids else None
+    else:
+        if not val_ids:
+            raise ValueError("a validation partition is required for development re-benchmarking")
+        eval_ids = val_ids
+        orig_val_df = None  # validation IS the evaluation set here
+        rem_val_df = None
+    test_df = df[df["__row_id"].isin(eval_ids)].copy()
 
     # Original train rows & features
     orig_train_ids = set(original_view["_included_row_ids"])
@@ -807,19 +819,20 @@ def rebenchmark(
         "fnr": _calc_delta(eval_before.get("fnr"), eval_after.get("fnr")),
     }
 
-    # Verify (not assume) that both evaluations used exactly the locked test rows.
-    locked_test = sorted(int(i) for i in split["test_ids"])
+    # Verify (not assume) that both evaluations used exactly the intended evaluation rows.
+    expected_ids = sorted(int(i) for i in eval_ids)
     before_test = sorted(int(i) for i in test_df["__row_id"])
     after_test = sorted(int(i) for i in rem_test_df["__row_id"])
-    same_test_ids = (before_test == after_test == locked_test)
-    test_fingerprint = hashlib.sha256(",".join(map(str, locked_test)).encode("utf-8")).hexdigest()
+    same_test_ids = (before_test == after_test == expected_ids)
+    test_fingerprint = hashlib.sha256(",".join(map(str, expected_ids)).encode("utf-8")).hexdigest()
 
     result: Dict[str, Any] = {
         "before": eval_before,
         "after": eval_after,
         "delta": delta,
         "same_test_ids": same_test_ids,
-        "test_fingerprint": test_fingerprint,
+        "evaluation_partition": eval_partition,
+        "test_fingerprint": test_fingerprint,  # fingerprint of the evaluation rows actually used
         "split_hash": split["split_hash"],
         "train_sizes": {
             "before": len(orig_train_df),
@@ -1272,6 +1285,7 @@ def get_dataset_comparison(
     original_audit: Optional[Dict[str, Any]] = None,
     reaudit: Optional[Dict[str, Any]] = None,
     run_id: Optional[str] = None,
+    eval_partition: str = "validation",
 ) -> Dict[str, Any]:
     """Compute comprehensive Original vs Corrected dataset comparison covering:
     - Data Quality Comparison (rows, cols, missing, infinite, duplicates, class distribution)
@@ -1342,6 +1356,7 @@ def get_dataset_comparison(
         cfg=cfg,
         target_class=target_class,
         run_id=run_id,
+        eval_partition=eval_partition,
     )
 
     # Comprehensive before vs after 4-dimension dataset assessment
@@ -1582,10 +1597,14 @@ def get_dataset_comparison(
         "ml_benchmark": ml_rebenchmark,
         "test_integrity": {
             "same_test_ids": bool(ml_rebenchmark.get("same_test_ids")),
-            "test_sample_count": len(split.get("test_ids", [])),
+            "evaluation_partition": eval_partition,
+            "test_sample_count": len(split.get("val_ids" if eval_partition == "validation" else "test_ids", [])),
             "test_fingerprint": ml_rebenchmark.get("test_fingerprint"),
             "split_hash": split.get("split_hash"),
-            "status": "LOCKED_TEST_VERIFIED" if ml_rebenchmark.get("same_test_ids") else "TEST_SET_MISMATCH",
+            "status": (
+                ("LOCKED_TEST_VERIFIED" if eval_partition == "test" else "VALIDATION_VERIFIED")
+                if ml_rebenchmark.get("same_test_ids") else "TEST_SET_MISMATCH"
+            ),
         },
         "reaudit": {
             "performed": reaudit is not None,

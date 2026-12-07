@@ -123,7 +123,8 @@ def test_comparison_is_complete_verified_and_honest(audited_run):
         assert data.get(key) is not None, key
 
     integ = data["test_integrity"]
-    assert integ["same_test_ids"] is True and integ["status"] == "LOCKED_TEST_VERIFIED"
+    assert integ["same_test_ids"] is True and integ["status"] == "VALIDATION_VERIFIED"
+    assert integ["evaluation_partition"] == "validation"  # development comparison never reads the locked test
     assert len(integ["test_fingerprint"]) == 64
 
     assert data["reaudit"]["performed"] is True and data["reaudit"]["classes_audited"] >= 1

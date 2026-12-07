@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { FinalEvaluationPanel } from "./FinalEvaluationPanel";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useAuditContext } from "@/stores/AuditContext";
 import { api } from "@/api/client";
@@ -48,6 +49,7 @@ type ComparisonData = {
   };
   test_integrity: {
     same_test_ids: boolean;
+    evaluation_partition?: "validation" | "test";
     test_sample_count: number;
     split_hash: string;
     status: string;
@@ -257,16 +259,20 @@ export const ComparisonScreen: React.FC = () => {
 
   if (notAvailable || !data) {
     return (
-      <EmptyState
-        icon={BarChart2}
-        title="No Comparison Data Yet"
-        description="Apply repair recommendations in the Improvement Centre to generate a before/after comparison."
-      >
-        <Button variant="primary" onClick={() => navigate("/improvement")}>
-          <Wrench className="h-3.5 w-3.5 mr-1" />
-          Go to Improvement Centre
-        </Button>
-      </EmptyState>
+      <div className="space-y-6">
+        <EmptyState
+          icon={BarChart2}
+          title="No Comparison Data Yet"
+          description="Apply repair recommendations in the Improvement Centre to generate a before/after comparison."
+        >
+          <Button variant="primary" onClick={() => navigate("/improvement")}>
+            <Wrench className="h-3.5 w-3.5 mr-1" />
+            Go to Improvement Centre
+          </Button>
+        </EmptyState>
+        {/* Without any repair the original data can still be evaluated once for reporting. */}
+        <FinalEvaluationPanel runId={activeRunId} />
+      </div>
     );
   }
 
@@ -301,7 +307,7 @@ export const ComparisonScreen: React.FC = () => {
             <h1 className="text-lg font-bold text-txt-primary">Dataset Comparison & Model Deployment</h1>
           </div>
           <p className="text-sm text-txt-muted">
-            Original vs Corrected — data quality, ML benchmark on locked test set, and reusable model export.
+            Original vs Corrected: data quality, ML benchmark on the validation partition, and reusable model export. The locked test set is used only in the final evaluation below.
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -349,11 +355,15 @@ export const ComparisonScreen: React.FC = () => {
         <Lock className={cn("h-5 w-5 shrink-0", integrity.same_test_ids ? "text-emerald-400" : "text-red-400")} />
         <div className="flex-1">
           <p className={cn("text-sm font-bold", integrity.same_test_ids ? "text-emerald-300" : "text-red-300")}>
-            {integrity.same_test_ids ? "🔒 Locked Test Set Verified" : "⚠ Test Set Mismatch — comparison is not valid"}
+            {!integrity.same_test_ids
+              ? "⚠ Evaluation rows differ: comparison is not valid"
+              : integrity.evaluation_partition === "test"
+              ? "🔒 Locked test set verified"
+              : "Development comparison on the validation partition"}
           </p>
           <p className="text-xs text-txt-muted mt-0.5">
             same_test_ids = {String(integrity.same_test_ids)} ·{" "}
-            {integrity.test_sample_count.toLocaleString()} test records verified ·{" "}
+            {integrity.test_sample_count.toLocaleString()} {integrity.evaluation_partition === "test" ? "locked test" : "validation"} rows, identical for both models ·{" "}
             split_hash: <span className="font-mono">{integrity.split_hash?.slice(0, 12)}…</span>
           </p>
         </div>
@@ -596,7 +606,7 @@ export const ComparisonScreen: React.FC = () => {
       {/* ML Performance Comparison */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">ML Performance — Locked Test Set</CardTitle>
+          <CardTitle className="text-sm">ML Performance: validation partition (development)</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
@@ -776,6 +786,8 @@ export const ComparisonScreen: React.FC = () => {
         </CardContent>
       </Card>
 
+      <FinalEvaluationPanel runId={activeRunId} />
+
       {/* Section E: Evidence-Based Final Interpretation */}
       <Card>
         <CardHeader className="py-3 px-4">
@@ -785,7 +797,7 @@ export const ComparisonScreen: React.FC = () => {
           <div className="p-3 rounded-lg border border-border bg-bg-elevated/40 space-y-1.5">
             <h5 className="font-bold text-txt-primary">Generalization Invariance Across Sealed Test Holdout</h5>
             <p>
-              The 20% locked test partition remained bit-for-bit invariant throughout remediation (
+              The evaluation rows were identical for both models (
               <span className="font-mono text-emerald-400">same_test_ids = {String(integrity.same_test_ids)}</span>).
               Any change in evaluation metrics strictly reflects true model generalization ability rather than partition slippage or target leakage.
             </p>

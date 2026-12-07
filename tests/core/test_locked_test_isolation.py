@@ -50,6 +50,11 @@ def _signature(res):
         "hdf_top": p["details"]["hdf_top_feature"],
         "sfi_top_features": s["top_features"], "sfi_top": s["sfi_top"], "sfi_z": s["z"],
         "sfi_flag": s["flag"], "ggi_f1_random": g.get("f1_random"), "ggi_gap": g.get("gap"),
+        # Headline baseline metrics and the perfect-accuracy investigation are development outputs too.
+        "baseline_acc": res["baseline"]["acc"], "baseline_f1": res["baseline"]["f1"],
+        "baseline_val": res["baseline"]["val"], "baseline_test": res["baseline"]["test"],
+        "baseline_partition": res["baseline"]["evaluation_partition"],
+        "perfect_acc": res["baseline"]["perfect_accuracy_investigation"],
     }
 
 
@@ -93,3 +98,31 @@ def test_default_policy_is_development_and_unknown_policy_is_rejected():
     assert partition_policy(None) == "development"
     with pytest.raises(SmellScopeError):
         partition_policy({"diagnostics": {"partition_policy": "test_set_please"}})
+
+
+def test_development_baseline_is_validation_and_withholds_test_metrics(data):
+    df, split, _ = data
+    res = _run(df, split, "development")
+    assert res["baseline"]["evaluation_partition"] == "validation"
+    assert res["baseline"]["test"] == {}
+
+
+def test_development_rebenchmark_ignores_locked_test_rows(data):
+    """The before/after comparison used during development is blind to the locked test rows,
+    while the final-evaluation partition ("test") is not (so the check can detect a leak)."""
+    from smellscope.remediation.manager import new_training_view, rebenchmark
+
+    df, split, df_scrambled = data
+
+    def ds_of(frame):
+        return {"df": frame, "label_col": "label", "benign_label": "BENIGN", "column_roles": {}, "meta": {}}
+
+    def run(frame, partition):
+        ds = ds_of(frame)
+        view = new_training_view(ds, split)
+        r = rebenchmark(ds, split, view, view, cfg={"baseline": {"rf": {"n_estimators": 10}}},
+                        eval_partition=partition)
+        return r["before"]["acc"], r["before"]["f1"], r["same_test_ids"]
+
+    assert run(df, "validation") == run(df_scrambled, "validation")
+    assert run(df, "test") != run(df_scrambled, "test")

@@ -26,6 +26,7 @@ from smellscope.api import (
     rollback,
     run_audit,
 )
+from smellscope.evaluation.final import FinalEvaluationStore, build_spec as build_final_spec, run_final_evaluation
 from smellscope.remediation.recommender import generate_repair_recommendations
 from smellscope.remediation.manager import (
     generate_repair_plan_preview,
@@ -343,6 +344,7 @@ class RemediationSessionManager:
         self._changelogs: Dict[str, List[Dict[str, Any]]] = {}  # run_id -> list of logs
         self._previews: Dict[str, Dict[str, Any]] = {}  # preview_id -> preview
         self._rebenchmarks: Dict[str, Dict[str, Any]] = {}  # run_id -> last rebenchmark
+        self._final_store = FinalEvaluationStore()
         self._exports: Dict[str, Dict[str, Any]] = {}  # run_id -> export metadata
         # Hash-keyed caches (view_hash changes whenever rows/features/transforms change)
         self._reaudits: Dict[tuple, Dict[str, Any]] = {}
@@ -498,6 +500,47 @@ class RemediationSessionManager:
             )
             self._rebenchmarks[run_id] = res
             return res
+
+    def _final_eval_context(self, run_id: str, target_class: Optional[str]):
+        ds, split = self._ensure_initialized(run_id)
+        job = self._job_manager.get_job(run_id)
+        views = self._views[run_id]
+        original_view = views[0]
+        remediated_view = views[-1] if len(views) > 1 else None
+        spec = build_final_spec(
+            ds=ds, dataset_id=job.dataset_id, split=split, job_result=job.result, run_id=run_id,
+            original_view=original_view, remediated_view=remediated_view, cfg={}, target_class=target_class,
+        )
+        return ds, split, original_view, remediated_view, spec
+
+    def execute_final_evaluation(
+        self, run_id: str, target_class: Optional[str] = None, new_protocol: bool = False, replicate: bool = False
+    ) -> Dict[str, Any]:
+        """The single entry point that reads the locked test partition. Every call is recorded."""
+        with self._lock:
+            ds, split, original_view, remediated_view, spec = self._final_eval_context(run_id, target_class)
+
+        def evaluate() -> Dict[str, Any]:
+            return rebenchmark(
+                ds=ds, split=split, original_view=original_view,
+                remediated_view=remediated_view or original_view,
+                target_class=target_class, run_id=run_id, eval_partition="test",
+            )
+
+        record = run_final_evaluation(self._final_store, spec, evaluate, new_protocol=new_protocol, replicate=replicate)
+        record["original_only"] = remediated_view is None
+        return record
+
+    def get_final_evaluations(self, run_id: str) -> Dict[str, Any]:
+        with self._lock:
+            ds, split = self._ensure_initialized(run_id)
+        records = self._final_store.list(split["split_hash"])
+        return {
+            "run_id": run_id,
+            "split_hash": split["split_hash"],
+            "protocols": records,
+            "finalized_count": sum(1 for r in records if r.get("status") == "FINALIZED"),
+        }
 
     def get_last_rebenchmark(self, run_id: str) -> Optional[Dict[str, Any]]:
         with self._lock:

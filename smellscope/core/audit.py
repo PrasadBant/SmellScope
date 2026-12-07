@@ -216,16 +216,29 @@ def audit_class(
         "val": {},
         "test": {},
         "perfect_accuracy_investigation": None,
+        # Which partition the headline metrics (acc, f1, ...) were measured on.
+        "evaluation_partition": "validation" if dev_mode else "test",
         "n_test": len(test_df[test_df[label_col].isin([cls, benign_label])]),
     }
     try:
         eval_cfg = dict(cfg) if cfg else {}
-        if val_df is not None:
-            eval_cfg["val_df"] = val_df
-        raw_eval = fit_and_evaluate(
-            train_df, test_df, label_col, benign_label, feature_cols, eval_cfg, seed=seed,
-            target_class=cls
-        )
+        if dev_mode:
+            # Development policy: the locked test partition is never evaluated during an audit.
+            # The held-out set used here is the validation partition; test metrics stay withheld
+            # until the explicit final evaluation (see smellscope/evaluation/final.py).
+            if val_df is None:
+                raise ValueError("validation partition is required for development baseline evaluation")
+            raw_eval = fit_and_evaluate(
+                train_df, val_df, label_col, benign_label, feature_cols, eval_cfg, seed=seed,
+                target_class=cls
+            )
+        else:
+            if val_df is not None:
+                eval_cfg["val_df"] = val_df
+            raw_eval = fit_and_evaluate(
+                train_df, test_df, label_col, benign_label, feature_cols, eval_cfg, seed=seed,
+                target_class=cls
+            )
         baseline_res["acc"] = raw_eval.get("acc")
         baseline_res["f1"] = raw_eval.get("f1")
         baseline_res["tpr"] = raw_eval.get("tpr")
@@ -239,8 +252,13 @@ def audit_class(
         baseline_res["confusion_matrix"] = raw_eval.get("confusion_matrix")
         baseline_res["per_class"] = raw_eval.get("per_class", {})
         baseline_res["train"] = raw_eval.get("train", {})
-        baseline_res["val"] = raw_eval.get("val", {})
-        baseline_res["test"] = raw_eval.get("test", {})
+        if dev_mode:
+            # fit_and_evaluate reported the validation rows under its "test" key.
+            baseline_res["val"] = raw_eval.get("test", {})
+            baseline_res["test"] = {}
+        else:
+            baseline_res["val"] = raw_eval.get("val", {})
+            baseline_res["test"] = raw_eval.get("test", {})
     except Exception as e:
         na_reasons["baseline"] = f"Failed to compute baseline evaluation: {e}"
 
@@ -310,7 +328,7 @@ def audit_class(
             feature_cols=feature_cols,
             train_eval=baseline_res.get("train", {}),
             val_eval=baseline_res.get("val", {}),
-            test_eval=baseline_res.get("test", baseline_res),
+            test_eval=baseline_res["val"] if dev_mode else baseline_res.get("test", baseline_res),
             sfi_result=sfi_res,
             ggi_result=ggi_res,
             ugt_score=ugt_score,

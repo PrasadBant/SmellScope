@@ -208,9 +208,13 @@ def rebenchmark(
     cfg: Optional[Dict[str, Any]] = None,
     target_class: Optional[str] = None,
     run_id: Optional[str] = None,
+    eval_partition: str = "validation",
 ) -> Dict[str, Any]:
-    """Re-benchmark model performance on locked test set before vs after remediation."""
-    return _rebenchmark(ds, split, original_view, remediated_view, cfg, target_class, run_id=run_id)
+    """Re-benchmark before vs after remediation on a shared partition (validation by default).
+
+    The locked test partition is only evaluated through the final-evaluation service.
+    """
+    return _rebenchmark(ds, split, original_view, remediated_view, cfg, target_class, run_id=run_id, eval_partition=eval_partition)
 
 
 def get_change_log(run_id: str) -> List[Dict[str, Any]]:

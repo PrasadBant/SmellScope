@@ -179,10 +179,10 @@ export const ReportsScreen: React.FC = () => {
             <CardHeader className="py-3 px-4">
               <CardTitle className="text-sm flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-status-success" />
-                Locked Test Partition Integrity Verification
+                Evaluation Partition Integrity
               </CardTitle>
               <CardDescription>
-                Cryptographic verification that the 20% test partition was preserved bit-for-bit without data snooping.
+                Both models were scored on identical rows. The locked test set is read only by the final evaluation.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-4">
@@ -195,8 +195,10 @@ export const ReportsScreen: React.FC = () => {
                 </div>
                 <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
                   <span className="text-[10px] text-txt-muted uppercase block">Test Set Invariant</span>
-                  <strong className="text-status-success text-xs block">
-                    IDENTICAL (same_test_ids: true)
+                  <strong className={`text-xs block ${rebenchmarkResult ? (rebenchmarkResult.same_test_ids ? "text-status-success" : "text-status-block") : "text-txt-muted"}`}>
+                    {rebenchmarkResult
+                      ? rebenchmarkResult.same_test_ids ? "IDENTICAL evaluation rows for both models" : "DIFFERENT rows: comparison invalid"
+                      : "Not evaluated"}
                   </strong>
                 </div>
                 <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
@@ -256,11 +258,11 @@ export const ReportsScreen: React.FC = () => {
             <Card>
               <CardHeader className="py-3 px-4">
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-sm">Locked Test-Set Re-Benchmark Comparison ({activeCls})</CardTitle>
+                  <CardTitle className="text-sm">Validation Re-Benchmark Comparison ({activeCls})</CardTitle>
                   <Badge variant="success">RE-BENCHMARKED</Badge>
                 </div>
                 <CardDescription>
-                  Evaluates model accuracy on the identical locked test partition before vs after remediation.
+                  Evaluates model accuracy on the identical validation partition before vs after remediation (development evidence, not the final result).
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-0 overflow-x-auto">
@@ -357,7 +359,7 @@ export const ReportsScreen: React.FC = () => {
                       : rebenchmarkLoading
                       ? "Verifying…"
                       : rebenchmarkResult
-                      ? "Applied and re-benchmarked on the locked test set"
+                      ? "Applied and re-benchmarked on the validation set"
                       : "Not verified (no re-benchmark result)"}
                   </span>
                 </div>
