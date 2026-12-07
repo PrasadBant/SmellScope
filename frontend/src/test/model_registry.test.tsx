@@ -183,7 +183,7 @@ describe("Phase 6, 7, 13 Frontend Integration Tests", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Per-Class Smell Severity Heatmap/i)).toBeInTheDocument();
-      expect(screen.getByText(/Feature Importance & Taxonomy Taxonomy Matrix/i)).toBeInTheDocument();
+      expect(screen.getByText(/Top Features & Taxonomy Category/i)).toBeInTheDocument();
       expect(screen.getByText(/UGT \(Port\)/i)).toBeInTheDocument();
     });
   });
