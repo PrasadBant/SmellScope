@@ -57,7 +57,7 @@ def test_preregistered_and_triage_thresholds_are_distinct_and_configured():
     cfg = load_config()
     assert cfg["sfi"]["hdf_high"] == 0.90
     assert cfg["sfi"]["z_threshold"] == 2.0
-    assert cfg["methodology"]["version"] == "1.1.0"
+    assert cfg["methodology"]["version"] == "1.1.1"
     triage = get_triage_thresholds()
     assert triage["HDF"] == 0.60
     assert set(triage) == {"UGT", "WL", "HDF", "PDD", "TC", "SFI", "GGI"}

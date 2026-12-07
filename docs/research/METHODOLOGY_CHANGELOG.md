@@ -1,6 +1,6 @@
 # Methodology Changelog
 
-Current version: **1.1.0** (`config/heuristics.yaml`). The preregistration (`PREREGISTRATION.md`) is a frozen historical record and is not edited; version 1.0.0 behaviour remains reproducible with `diagnostics.partition_policy: legacy_preregistered`.
+Current version: **1.1.1** (`config/heuristics.yaml`). The preregistration (`PREREGISTRATION.md`) is a frozen historical record and is not edited; version 1.0.0 behaviour remains reproducible with `diagnostics.partition_policy: legacy_preregistered`.
 
 The scoring methodology is versioned in `config/heuristics.yaml` (`methodology.version`). Results from different versions are not directly comparable. Preregistered criteria (`PREREGISTRATION.md`, frozen 2026-11-18) are never changed silently: any change needs an entry here with the previous definition, revised definition, reason, evidence, and impact on historical results.
 
@@ -43,6 +43,22 @@ No threshold, formula, seed, null size, or flag rule changed. Only the rows each
 
 **Impact on historical results.** Values from 1.0.0 runs are not comparable to 1.1.0 values: HDF and SFI are now measured on validation rather than the locked test, and UGT/WL/PDD/TC/GGI exclude test rows. Each audit result records `meta.partition_policy` and `meta.methodology_version`. E2 is pinned to `legacy_preregistered` so the preregistered experiment still reproduces. The recorded E1/E2/E5 result files were not regenerated.
 
-**Still uses the locked test (by design, final evaluation only).** The baseline model evaluation block (`baseline.test`) and the perfect-accuracy investigation report locked-test performance. They are results to read, not inputs to recommendations. Repeated locked-test evaluation after each remediation is addressed in the verification workflow.
+**Locked test.** Superseded by the final-evaluation work (still methodology 1.1.x): under `development` the audit baseline (`baseline.val`), the perfect-accuracy investigation and the before/after comparison are measured on validation, `baseline.test` is empty, and the locked test is scored only by the explicit final evaluation, which records every protocol.
 
 **Known limitations.** GGI cross-validation fits its preprocessor on all development rows before folding, so fold-level leakage inside the development set is possible (the locked test is unaffected). With small classes the validation partition may have fewer than `sfi.min_test_examples` class rows, in which case SFI is reported not applicable instead of being computed on too little evidence.
+
+## 1.1.1 — taxonomy wiring and diagnostic corrections (2026-12-07)
+
+These are implementation corrections: the code now does what the preregistration and `SFI.md` already specified. No threshold, null size, seed or flag rule changed.
+
+| Change | Before | After |
+|---|---|---|
+| Taxonomy in app audits | the dataset schema never reached the per-class audit, and the UI-label `taxonomy:` mapping in `config/ui.yaml` shadowed the taxonomy files, so **every feature was `UNMAPPED`** and category eligibility never applied outside experiments | schema is passed to the audit; a `taxonomy` override applies only if it contains category definitions; taxonomy files are located relative to the package |
+| UGT, missing ports | missing/non-numeric ports counted as non-background | excluded from the denominator; no usable ports → not applicable |
+| WL, neighbour list | query row dropped by position | dropped by identity (matters only for exact duplicate flows) |
+| GGI, folds | folds without an attack example scored F1 = 0, inflating the gap on rare classes | such folds are skipped; none left → not applicable |
+| Configuration | `heuristics.hdf.n_estimators/max_depth` and `sfi.quantiles` were read by nobody | read at runtime (defaults unchanged, so results are unchanged) |
+
+**Impact.** App audits from 1.1.0 and earlier report `UNMAPPED` categories and may differ on SFI category eligibility; they are not comparable. UGT, WL and GGI values change only on data with missing ports, duplicate flows or folds lacking attack rows. E1/E2/E5 result files were not regenerated; E2 sets its schema explicitly and is unaffected by the wiring fix.
+
+**Unused configuration.** `sfi.n_null_fallback` and `heuristics.enn.tie_bias`/`k` are descriptive: the fallback is not implemented and ENN is fixed at k = 4 with tie bias toward mislabelled.

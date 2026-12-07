@@ -118,8 +118,9 @@ def compute_sfi(
     q25 = np.percentile(X_train, 25, axis=0)
     q75 = np.percentile(X_train, 75, axis=0)
     iqrs = q75 - q25
-    q_lows = np.percentile(X_train, 1, axis=0)
-    q_highs = np.percentile(X_train, 99, axis=0)
+    q_lo, q_hi = sfi_cfg.get("quantiles", [0.01, 0.99])
+    q_lows = np.percentile(X_train, 100.0 * q_lo, axis=0)
+    q_highs = np.percentile(X_train, 100.0 * q_hi, axis=0)
 
     # Train baseline Random Forest on train
     baseline_rf_cfg = cfg.get("baseline", {}).get("rf", {})

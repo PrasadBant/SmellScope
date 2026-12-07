@@ -6,7 +6,7 @@
 # Version of the preregistered scoring methodology. Bump only with a documented entry in
 # docs/research/METHODOLOGY_CHANGELOG.md; results from different versions are not comparable.
 methodology:
-  version: "1.1.0"
+  version: "1.1.1"
 
 # --- Operational triage thresholds (NOT preregistered scientific claims) ---
 # Used only to colour/prioritise results in the UI and to decide which recommendations to show.

@@ -36,7 +36,7 @@ SmellScope provides cybersecurity researchers, dataset creators, and peer review
 ## 2. Core Architectural Principles
 
 1. **Strict 60/20/20 Stratified Locked Split**:  
-   Ingested datasets are partitioned into Train (60%), Validation (20%), and Locked Test (20%) sets. Diagnostics see only the train and validation partitions (`diagnostics.partition_policy: development`); the locked test set cannot influence any diagnostic or recommendation. It is hashed and used only for the final model evaluation, never for training or automated transformation.
+   Ingested datasets are partitioned into Train (60%), Validation (20%), and Locked Test (20%) sets. Diagnostics see only the train and validation partitions (`diagnostics.partition_policy: development`); the locked test set cannot influence any diagnostic or recommendation. It is hashed and scored only by the explicit final evaluation (every protocol run on it is recorded and reported), never for training, diagnostics, recommendations or automated transformation.
 2. **Cryptographic Provenance (SHA-256)**:  
    Every dataset version, partition, model checkpoint, and audit result is tagged with deterministic SHA-256 digests, providing tamper-evident traceability.
 3. **Non-Destructive What-If Simulation**:  
@@ -61,7 +61,7 @@ SmellScope provides cybersecurity researchers, dataset creators, and peer review
 ┌─────────────────┐                             ┌─────────────────┐
 │ 05. VERIFY &    │ <────────────────────────── │ 04. REMEDIATION │
 │     REPORT      │   (Optional Comparison &    │  What-If Views  │
-│ Offline Export  │    Locked Test Validation)  │  RSM Guardrails │
+│ Offline Export  │    Validation + Final Eval.)  │  RSM Guardrails │
 └─────────────────┘                             └─────────────────┘
 ```
 
@@ -76,7 +76,7 @@ SmellScope provides cybersecurity researchers, dataset creators, and peer review
 - **Stage 4: Dataset Improvement Centre (Optional)**  
   Provides intelligent, evidence-backed recommendations to mitigate detected flaws. Auditors can use three one-click selection strategies (`SELECT ALL SAFE`, `SELECT RECOMMENDED`, `SELECT HIGH PRIORITY`) to preview and stage transformations.
 - **Stage 5: Verification & Standalone Reporting**  
-  Compares original vs. improved dataset metrics side-by-side, evaluates baseline models on the unchanged locked test partition, and generates self-contained offline HTML reports.
+  Compares original vs. improved dataset metrics side-by-side, evaluates baseline models on the unchanged validation partition during development, offers one explicit recorded final evaluation on the locked test partition, and generates self-contained offline HTML reports.
 
 ---
 

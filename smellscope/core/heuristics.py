@@ -32,8 +32,14 @@ def compute_ugt(
 
     bg_ports = set(cfg.get("bg_ports", [0, 53, 67, 68, 111, 123, 137, 161, 179, 389, 427, 520, 1723, 1900]))
     ports = pd.to_numeric(class_df[dst_port_col], errors="coerce")
-    in_bg = ports.isin(bg_ports).sum()
-    return float(in_bg / n_class), None
+    # A missing / non-numeric port is unknown. It must not count as evidence of a non-background port,
+    # so only flows with a usable port form the denominator.
+    known = ports.notna()
+    n_known = int(known.sum())
+    if n_known == 0:
+        return None, f"Class '{cls}' has no usable destination-port values"
+    in_bg = int(ports[known].isin(bg_ports).sum())
+    return float(in_bg / n_known), None
 
 
 def compute_wl(
@@ -92,8 +98,10 @@ def compute_wl(
     mislabelled_no_bias = 0
 
     for idx in class_indices:
-        # Drop self (at position 0)
-        neighbour_indices = indices[idx, 1:5]
+        # Drop the query row itself by identity. With duplicate feature vectors (distance 0) the row is not
+        # guaranteed to be first, so dropping position 0 could discard a duplicate and keep the row itself.
+        row = indices[idx]
+        neighbour_indices = row[row != idx][:4]
         # Count neighbours belonging to class C
         c_count = np.sum(y[neighbour_indices])
         # Total neighbours = 4
@@ -120,13 +128,15 @@ def _evaluate_single_feature(
     test_x: np.ndarray,
     test_y: np.ndarray,
     seed: int,
+    n_estimators: int = 30,
+    max_depth: int = 8,
 ) -> float:
     """Helper to train and score single-feature RF."""
     if np.all(train_x == train_x[0]):
         return 0.0
     rf = RandomForestClassifier(
-        n_estimators=30,
-        max_depth=8,
+        n_estimators=n_estimators,
+        max_depth=max_depth,
         random_state=seed,
         n_jobs=1,
     )
@@ -181,6 +191,8 @@ def compute_hdf(
             sub_test[feat].to_numpy(dtype=float),
             test_y,
             seed,
+            int(hdf_cfg.get("n_estimators", 30)),
+            int(hdf_cfg.get("max_depth", 8)),
         )
         for feat in eval_features
     )

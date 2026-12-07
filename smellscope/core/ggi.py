@@ -104,12 +104,21 @@ def compute_ggi(
     # 1. Random split cross-validation (StratifiedKFold)
     skf = StratifiedKFold(n_splits=n_groups, shuffle=True, random_state=seed)
     random_f1s = []
+    skipped_random = 0
     for tr_idx, te_idx in skf.split(X, y):
+        if y[te_idx].sum() == 0:
+            skipped_random += 1  # F1 of the attack class is undefined without a positive example
+            continue
         rf = RandomForestClassifier(n_estimators=50, random_state=seed, n_jobs=-1)
         rf.fit(X[tr_idx], y[tr_idx])
         preds = rf.predict(X[te_idx])
         random_f1s.append(float(f1_score(y[te_idx], preds, pos_label=1, zero_division=0)))
 
+    if not random_f1s:
+        na_reasons["ggi.gap"] = "No random fold contained an attack example"
+        return {"f1_random": None, "f1_grouped": None, "gap": None, "lor": None, "grouping": grouping_type,
+                "n_groups": n_groups, "group_sizes": [int(c) for c in group_counts],
+                "lor_threshold": lor_threshold}, na_reasons
     f1_random = float(np.mean(random_f1s))
 
     # 2. Group-held-out cross-validation (GroupKFold)
@@ -117,8 +126,8 @@ def compute_ggi(
     grouped_f1s = []
     for tr_idx, te_idx in gkf.split(X, y, groups=groups):
         # Verify both classes present in train
-        if len(np.unique(y[tr_idx])) < 2:
-            continue
+        if len(np.unique(y[tr_idx])) < 2 or y[te_idx].sum() == 0:
+            continue  # nothing to learn from, or no attack example held out: F1 would be undefined
         rf = RandomForestClassifier(n_estimators=50, random_state=seed, n_jobs=-1)
         rf.fit(X[tr_idx], y[tr_idx])
         preds = rf.predict(X[te_idx])

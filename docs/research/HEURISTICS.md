@@ -1,6 +1,6 @@
 # The Five Dataset Smell Heuristics
 
-SmellScope reimplements the five CSV heuristics of Flood et al. (EuroS&P 2024). The definitions below describe what `smellscope/core/heuristics.py` actually computes (methodology version 1.0.0, see `METHODOLOGY_CHANGELOG.md`). Parameters live in `config/heuristics.yaml`.
+SmellScope reimplements the five CSV heuristics of Flood et al. (EuroS&P 2024). The definitions below describe what `smellscope/core/heuristics.py` actually computes (methodology version 1.1.1, see `METHODOLOGY_CHANGELOG.md`; under the default `development` policy every heuristic sees train + validation rows only, and HDF is scored on validation). Parameters live in `config/heuristics.yaml`.
 
 All five are computed per attack class. Each returns `None` with a reason string when its inputs are insufficient; it never returns 0 as a stand-in.
 
@@ -12,12 +12,12 @@ All five are computed per attack class. Each returns `None` with a reason string
 
 $$\text{UGT}_C = \frac{|\{f \in C : \text{dport}(f) \in BG\}|}{|C|}$$
 
-**Requires** a mapped destination-port column. Otherwise not applicable.
+**Requires** a mapped destination-port column. Flows with a missing or non-numeric port are *unknown*, not "non-background": they are excluded from the denominator, and a class with no usable ports is not applicable.
 **Interpretation.** Attack labels on traffic to background-service ports may be unreliable. It is evidence of label ambiguity, not proof of mislabelling.
 
 ## 2. WL — Wrong Labels
 
-**Definition.** Edited Nearest Neighbour with k = 4 on the class versus benign flows. A class sample counts as mislabelled when fewer than 2 of its 4 nearest neighbours (excluding itself) belong to its own class. A 2/2 tie counts as mislabelled, as in Flood et al. A tie-neutral variant is reported as `wl_no_tie_bias`.
+**Definition.** Edited Nearest Neighbour with k = 4 on the class versus benign flows. A class sample counts as mislabelled when fewer than 2 of its 4 nearest neighbours (excluding itself) belong to its own class. A 2/2 tie counts as mislabelled, as in Flood et al. The query row is removed from its own neighbour list by identity (not by position), so exact duplicate flows are handled correctly. A tie-neutral variant is reported as `wl_no_tie_bias`.
 
 $$\text{WL}_C = \frac{|\{x \in C : \text{own-class neighbours of } x \le 2 \text{ of } 4\}|}{|C|}$$
 
@@ -25,7 +25,7 @@ $$\text{WL}_C = \frac{|\{x \in C : \text{own-class neighbours of } x \le 2 \text
 
 ## 3. HDF — Highly Dependent Features
 
-**Definition.** The maximum, over features, of the F1 score on the held-out evaluation partition of a single-feature Random Forest (30 trees, depth 8) separating the class from benign. The top feature is reported with the score.
+**Definition.** The maximum, over features, of the F1 score on the held-out evaluation partition of a single-feature Random Forest (`heuristics.hdf.n_estimators` = 30, `max_depth` = 8 by default; both are read from the configuration) separating the class from benign. The top feature is reported with the score.
 
 $$\text{HDF}_C = \max_j \; F1\big(\text{RF}_j(X_j),\, y_C\big)$$
 

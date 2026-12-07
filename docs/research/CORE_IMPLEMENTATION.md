@@ -2,7 +2,7 @@
 
 **Project:** SmellScope — NIDS Benchmark Dataset Trust Auditor  
 **Author:** Member 1 — Research Core Engineer  
-**Status:** Phase 3 First Draft (Feature Freeze)
+**Status:** Updated for methodology 1.1.1 (see `METHODOLOGY_CHANGELOG.md`)
 
 ---
 
@@ -17,7 +17,7 @@
 | **TC (Traffic Collapse)** | `[PAPER]` | Maximum cluster fraction of sampled pairs with cosine similarity $> 0.95$. | Reimplementation of Flood et al. traffic collapse diagnostic. |
 | **Train-Only Preprocessing** | `[PROPOSED]` | Preprocessor fitted strictly on training partition with constant feature protection. | Engineering safeguard to guarantee zero data leakage into validation or locked test partitions. |
 | **Controllability Taxonomy** | `[PROPOSED]` | 4-tier categorization (A: metadata, B: fingerprint, C: dynamics, D: mechanism) for CIC and UNSW. | Semantic contextualisation of features based on attacker controllability. |
-| **SFI (Shortcut Fragility Index)** | `[PROPOSED]` | Validation permutation ranking, bounded IQR noise perturbation, test recall decay curve. | Primary innovation: formalisation of Flood et al. Sec. 6.2 into a calibrated quantitative index. |
+| **SFI (Shortcut Fragility Index)** | `[PROPOSED]` | Permutation-importance ranking (train under the default `development` policy; validation under `legacy_preregistered`), bounded IQR noise perturbation, recall decay curve on the held-out partition (validation by default, locked test only under `legacy_preregistered`). | Primary innovation: formalisation of Flood et al. Sec. 6.2 into a calibrated quantitative index. |
 | **Null Model Calibration** | `[PROPOSED]` | Monte Carlo sampling of random feature sets; $\Delta\text{SFI} = \text{SFI}_{\text{top}} - \mu_{\text{null}}$ and $z$-score. | Statistical calibration to test whether top-feature sensitivity exceeds general model fragility. |
 | **GGI (Generalisation Gap Index)** | `[PROPOSED]` | Drop in macro $F1$ between random split and group-held-out cross-validation. | Supporting diagnostic to evaluate generalisation across capture sub-environments or cluster proxies. |
 | **Ground-Truth Planted Generator** | `[PROPOSED]` | Injection of synthetic controllable shortcut features with known correlation into base data. | Controlled empirical validation mechanism (`[synthetic]`). |
