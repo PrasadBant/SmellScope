@@ -29,7 +29,8 @@ async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
     res = await fetch(`${BASE_URL}${endpoint}`, {
       ...options,
       headers: {
-        "Content-Type": "application/json",
+        // A FormData body needs the browser to set the multipart boundary itself.
+        ...(options?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
         ...(options?.headers || {}),
       },
     });
@@ -84,31 +85,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify(req),
     }),
-  uploadDataset: async (file: File, label_col?: string, benign_label?: string) => {
+  uploadDataset: (file: File, label_col?: string, benign_label?: string) => {
     const formData = new FormData();
     formData.append("file", file);
     if (label_col) formData.append("label_col", label_col);
     if (benign_label) formData.append("benign_label", benign_label);
-
-    let res: Response;
-    try {
-      res = await fetch(`${BASE_URL}/datasets/upload`, {
-        method: "POST",
-        body: formData,
-      });
-    } catch (err: any) {
-      if (err?.message === "Failed to fetch" || err?.name === "TypeError") {
-        throw new Error(
-          "Unable to connect to the SmellScope backend server (http://127.0.0.1:8000). Please ensure the backend service is running."
-        );
-      }
-      throw err;
-    }
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Upload failed");
-    }
-    return res.json();
+    return request<any>("/datasets/upload", { method: "POST", body: formData });
   },
 
   // Audits

@@ -4,6 +4,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/com
 import { Button } from "@/components/ui/Button";
 import { MetricCard } from "@/components/ui/MetricCard";
 import { fmtPct, fmtRoc } from "./shared";
+import { fmtNum } from "@/utils/format";
 
 interface BaselineStepProps {
   auditConfig: any;
@@ -23,28 +24,28 @@ export const BaselineStep: React.FC<BaselineStepProps> = ({ auditConfig, classDa
     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
       <MetricCard
         title="Baseline Accuracy"
-        value={classData.baseline.acc !== null ? `${(classData.baseline.acc * 100).toFixed(1)}%` : "N/A"}
+        value={fmtPct(classData.baseline.acc)}
         subtitle={classData.baseline.evaluation_partition === "test" ? "Locked test accuracy (legacy policy)" : "Validation accuracy"}
         evidenceType="measured"
         icon={<CheckCircle2 className="h-4 w-4 text-accent-secondary" />}
       />
       <MetricCard
         title="Baseline F1"
-        value={classData.baseline.f1 !== null ? `${(classData.baseline.f1 * 100).toFixed(1)}%` : "N/A"}
+        value={fmtPct(classData.baseline.f1)}
         subtitle={`Harmonic mean (N=${classData.baseline.n_test || classData.n})`}
         evidenceType="measured"
         icon={<Activity className="h-4 w-4 text-status-success" />}
       />
       <MetricCard
         title="Recall (TPR)"
-        value={classData.baseline.tpr !== null ? `${(classData.baseline.tpr * 100).toFixed(1)}%` : "N/A"}
+        value={fmtPct(classData.baseline.tpr)}
         subtitle="True positive rate on attack"
         evidenceType="measured"
         icon={<TrendingDown className="h-4 w-4 text-accent-secondary" />}
       />
       <MetricCard
         title="Specificity (TNR)"
-        value={classData.baseline.tnr !== null ? `${(classData.baseline.tnr * 100).toFixed(1)}%` : "N/A"}
+        value={fmtPct(classData.baseline.tnr)}
         subtitle="True negative rate on benign"
         evidenceType="measured"
         icon={<ShieldCheck className="h-4 w-4 text-emerald-400" />}
@@ -174,7 +175,7 @@ export const BaselineStep: React.FC<BaselineStepProps> = ({ auditConfig, classDa
                   <strong className="text-txt-primary">
                     {classData.baseline.test?.tnr !== undefined && classData.baseline.test?.tnr !== null
                       ? `${(classData.baseline.test.tnr * 100).toFixed(1)}%`
-                      : classData.baseline.tnr !== null ? `${(classData.baseline.tnr * 100).toFixed(1)}%` : "N/A"}
+                      : fmtPct(classData.baseline.tnr)}
                   </strong>
                 </div>
               </div>

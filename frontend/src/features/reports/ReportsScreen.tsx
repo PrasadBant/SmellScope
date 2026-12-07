@@ -23,6 +23,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { useAuditContext } from "@/stores/AuditContext";
 import { api } from "@/api/client";
 import { ReportGenerateResponse } from "@/types/api";
+import { fmtPct, fmtSignedPoints } from "@/utils/format";
 
 type ReportSubStep = "12_REBENCHMARK" | "13_REPORT";
 
@@ -229,19 +230,19 @@ export const ReportsScreen: React.FC = () => {
                   <div className="p-3 rounded-lg border border-border bg-bg-card">
                     <span className="text-[10px] text-txt-muted block uppercase">Baseline F1 Score</span>
                     <strong className="text-xl text-txt-primary block mt-1">
-                      {classData?.baseline?.f1 !== null ? `${(classData.baseline.f1 * 100).toFixed(1)}%` : "N/A"}
+                      {fmtPct(classData?.baseline?.f1)}
                     </strong>
                   </div>
                   <div className="p-3 rounded-lg border border-border bg-bg-card">
                     <span className="text-[10px] text-txt-muted block uppercase">Recall (TPR)</span>
                     <strong className="text-xl text-txt-primary block mt-1">
-                      {classData?.baseline?.tpr !== null ? `${(classData.baseline.tpr * 100).toFixed(1)}%` : "N/A"}
+                      {fmtPct(classData?.baseline?.tpr)}
                     </strong>
                   </div>
                   <div className="p-3 rounded-lg border border-border bg-bg-card">
                     <span className="text-[10px] text-txt-muted block uppercase">Specificity (TNR)</span>
                     <strong className="text-xl text-txt-primary block mt-1">
-                      {classData?.baseline?.tnr !== null ? `${(classData.baseline.tnr * 100).toFixed(1)}%` : "N/A"}
+                      {fmtPct(classData?.baseline?.tnr)}
                     </strong>
                   </div>
                   <div className="p-3 rounded-lg border border-border bg-bg-card">
@@ -278,26 +279,26 @@ export const ReportsScreen: React.FC = () => {
                   <tbody className="divide-y divide-border font-mono">
                     <tr>
                       <td className="p-3 font-semibold text-txt-primary font-sans">Accuracy</td>
-                      <td className="p-3 text-center">{(rebenchmarkResult.before.acc * 100).toFixed(2)}%</td>
-                      <td className="p-3 text-center">{(rebenchmarkResult.after.acc * 100).toFixed(2)}%</td>
+                      <td className="p-3 text-center">{fmtPct(rebenchmarkResult.before.acc, 2)}</td>
+                      <td className="p-3 text-center">{fmtPct(rebenchmarkResult.after.acc, 2)}</td>
                       <td className="p-3 text-center font-bold text-accent-secondary">
-                        {rebenchmarkResult.delta.acc >= 0 ? `+${(rebenchmarkResult.delta.acc * 100).toFixed(2)}%` : `${(rebenchmarkResult.delta.acc * 100).toFixed(2)}%`}
+                        {fmtSignedPoints(rebenchmarkResult.delta.acc)}
                       </td>
                     </tr>
                     <tr>
                       <td className="p-3 font-semibold text-txt-primary font-sans">F1 Score</td>
-                      <td className="p-3 text-center">{(rebenchmarkResult.before.f1 * 100).toFixed(2)}%</td>
-                      <td className="p-3 text-center">{(rebenchmarkResult.after.f1 * 100).toFixed(2)}%</td>
+                      <td className="p-3 text-center">{fmtPct(rebenchmarkResult.before.f1, 2)}</td>
+                      <td className="p-3 text-center">{fmtPct(rebenchmarkResult.after.f1, 2)}</td>
                       <td className="p-3 text-center font-bold text-accent-secondary">
-                        {rebenchmarkResult.delta.f1 >= 0 ? `+${(rebenchmarkResult.delta.f1 * 100).toFixed(2)}%` : `${(rebenchmarkResult.delta.f1 * 100).toFixed(2)}%`}
+                        {fmtSignedPoints(rebenchmarkResult.delta.f1)}
                       </td>
                     </tr>
                     <tr>
                       <td className="p-3 font-semibold text-txt-primary font-sans">Recall (TPR)</td>
-                      <td className="p-3 text-center">{(rebenchmarkResult.before.tpr * 100).toFixed(2)}%</td>
-                      <td className="p-3 text-center">{(rebenchmarkResult.after.tpr * 100).toFixed(2)}%</td>
+                      <td className="p-3 text-center">{fmtPct(rebenchmarkResult.before.tpr, 2)}</td>
+                      <td className="p-3 text-center">{fmtPct(rebenchmarkResult.after.tpr, 2)}</td>
                       <td className="p-3 text-center font-bold text-accent-secondary">
-                        {rebenchmarkResult.delta.tpr >= 0 ? `+${(rebenchmarkResult.delta.tpr * 100).toFixed(2)}%` : `${(rebenchmarkResult.delta.tpr * 100).toFixed(2)}%`}
+                        {fmtSignedPoints(rebenchmarkResult.delta.tpr)}
                       </td>
                     </tr>
                   </tbody>

@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { METRIC_EXPLANATIONS, HeuristicKey } from "@/utils/explanations";
+import { fmtNum, fmtPct } from "@/utils/format";
 
 interface SmellsStepProps {
   activeClass: string;
@@ -60,7 +61,7 @@ export const SmellsStep: React.FC<SmellsStepProps> = ({ activeClass, classData, 
             <div className="pt-2 border-t border-border/80 flex items-baseline justify-between">
               <span className="text-[10px] text-txt-muted font-mono uppercase">Score</span>
               <span className="text-lg font-bold font-mono text-txt-primary">
-                {val !== null && val !== undefined ? val.toFixed(3) : "N/A"}
+                {fmtNum(val, 3)}
               </span>
             </div>
 

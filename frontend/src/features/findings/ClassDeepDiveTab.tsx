@@ -1,6 +1,7 @@
 import { ClassAuditResult } from "@/types/api";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
 import { SfiDecayPlot } from "@/features/diagnostics/SfiDecayPlot";
+import { fmtNum, fmtPct } from "@/utils/format";
 
 interface ClassDeepDiveTabProps {
   activeClass: string;
@@ -28,13 +29,13 @@ export const ClassDeepDiveTab: React.FC<ClassDeepDiveTabProps> = ({ activeClass,
           <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
             <span className="text-[10px] text-txt-muted font-bold uppercase block">What Was Observed</span>
             <p className="text-txt-secondary leading-relaxed">
-              SFI = {classData.sfi.sfi_top !== null ? classData.sfi.sfi_top.toFixed(3) : "N/A"} vs Null Mean = {classData.sfi.sfi_null_mean !== null ? classData.sfi.sfi_null_mean.toFixed(3) : "N/A"}.
+              SFI = {fmtNum(classData.sfi.sfi_top, 3)} vs Null Mean = {fmtNum(classData.sfi.sfi_null_mean, 3)}.
             </p>
           </div>
           <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
             <span className="text-[10px] text-txt-muted font-bold uppercase block">Why It Matters</span>
             <p className="text-txt-secondary leading-relaxed">
-              Z-score = {classData.sfi.z !== null ? classData.sfi.z.toFixed(2) : "N/A"}. Excess fragility is only meaningful relative to the Monte Carlo null; it is one condition of the flag, not a verdict.
+              Z-score = {fmtNum(classData.sfi.z, 2)}. Excess fragility is only meaningful relative to the Monte Carlo null; it is one condition of the flag, not a verdict.
             </p>
           </div>
           <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">

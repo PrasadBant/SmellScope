@@ -1,6 +1,7 @@
 import React from "react";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { cn } from "@/utils/cn";
+import { fmtPct } from "@/utils/format";
 
 export type ComparisonData = {
   scores?: {
@@ -94,10 +95,7 @@ export const DeltaChip: React.FC<{ delta: number | null | undefined; unit: Delta
   );
 };
 
-export const pct = (v: number | null | undefined) => {
-  if (v === null || v === undefined) return "—";
-  return `${(v * 100).toFixed(2)}%`;
-};
+export const pct = (v: number | null | undefined) => fmtPct(v, 2, "—");
 
 export const ML_METRICS = [
   { key: "accuracy", label: "Accuracy" },

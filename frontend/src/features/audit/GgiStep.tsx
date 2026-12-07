@@ -2,6 +2,7 @@ import { ClassAuditResult } from "@/types/api";
 import { ArrowRight, Info } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { fmtNum, fmtPct } from "@/utils/format";
 
 interface GgiStepProps {
   classData: ClassAuditResult;
@@ -25,7 +26,7 @@ export const GgiStep: React.FC<GgiStepProps> = ({ classData, navigate, setActive
           Random IID Split F1
         </span>
         <p className="text-2xl font-bold font-mono text-txt-primary">
-          {classData.ggi.f1_random !== null ? `${(classData.ggi.f1_random * 100).toFixed(1)}%` : "N/A"}
+          {fmtPct(classData.ggi.f1_random)}
         </p>
         <span className="text-[11px] text-txt-muted leading-relaxed block">
           Standard stratified test split where attack instances are randomly mixed.
@@ -37,7 +38,7 @@ export const GgiStep: React.FC<GgiStepProps> = ({ classData, navigate, setActive
           Grouped / Subtype Split F1
         </span>
         <p className="text-2xl font-bold font-mono text-accent-secondary">
-          {classData.ggi.f1_grouped !== null ? `${(classData.ggi.f1_grouped * 100).toFixed(1)}%` : "N/A"}
+          {fmtPct(classData.ggi.f1_grouped)}
         </p>
         <span className="text-[11px] text-txt-muted leading-relaxed block">
           {classData.ggi.grouping === "provenance" ? "Evaluation on held-out capture groups (provenance column)." : "Evaluation on held-out clusters of the attack class: a proxy for variants, not true capture provenance."}
@@ -49,7 +50,7 @@ export const GgiStep: React.FC<GgiStepProps> = ({ classData, navigate, setActive
           Generalisation Gap Index (GGI)
         </span>
         <p className="text-2xl font-bold font-mono text-status-warning">
-          {classData.ggi.gap !== null ? classData.ggi.gap.toFixed(3) : "N/A"}
+          {fmtNum(classData.ggi.gap, 3)}
         </p>
         <span className="text-[11px] text-txt-muted leading-relaxed block">
           Gap = F1 random − F1 grouped. Negative means no loss on unseen groups.

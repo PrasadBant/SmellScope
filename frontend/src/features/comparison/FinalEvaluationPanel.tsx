@@ -3,6 +3,7 @@ import { Lock, RefreshCw } from "lucide-react";
 import { api } from "@/api/client";
 import { useRequestGuard, isAbortError } from "@/hooks/useRequestGuard";
 import { Button } from "@/components/ui/Button";
+import { fmtPct, fmtSignedPoints } from "@/utils/format";
 
 const METRICS: { key: string; label: string }[] = [
   { key: "acc", label: "Accuracy" },
@@ -12,8 +13,8 @@ const METRICS: { key: string; label: string }[] = [
   { key: "fpr", label: "False-positive rate" },
 ];
 
-const pct = (v: unknown) => (typeof v === "number" ? `${(v * 100).toFixed(2)}%` : "N/A");
-const signed = (v: unknown) => (typeof v === "number" ? `${v >= 0 ? "+" : ""}${(v * 100).toFixed(2)} pts` : "N/A");
+const pct = (v: unknown) => fmtPct(v as number | null | undefined, 2);
+const signed = (v: unknown) => fmtSignedPoints(v as number | null | undefined);
 
 const STATUS_TEXT: Record<string, string> = {
   FINALIZED: "Finalized",

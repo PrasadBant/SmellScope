@@ -4,6 +4,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/com
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { SCORE_DIMENSIONS, ScoreCard } from "./shared";
+import { fmtNum, fmtPct } from "@/utils/format";
 
 interface OverviewTabProps {
   activeClass: string;
@@ -55,7 +56,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ activeClass, activeDim
                 </span>
               </div>
               <div className="text-2xl font-black font-mono text-txt-primary">
-                {scoresData.overall_score.toFixed(1)}
+                {fmtNum(scoresData.overall_score, 1, "—")}
                 <span className="text-xs font-normal text-txt-muted ml-1">/100</span>
               </div>
             </div>
@@ -152,8 +153,8 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ activeClass, activeDim
                     <td className="p-2.5 font-bold font-sans text-txt-primary">{row.metric}</td>
                     <td className="p-2.5 text-txt-secondary">{row.measured_value}</td>
                     <td className="p-2.5 text-right font-bold text-txt-primary">{row.subscore ?? "Not evaluated"}</td>
-                    <td className="p-2.5 text-right text-txt-muted">{row.weight?.toFixed(2)}</td>
-                    <td className="p-2.5 text-right font-bold text-accent-secondary">+{row.contribution?.toFixed(2)}</td>
+                    <td className="p-2.5 text-right text-txt-muted">{fmtNum(row.weight, 2, "—")}</td>
+                    <td className="p-2.5 text-right font-bold text-accent-secondary">{fmtNum(row.contribution, 2, "—")}</td>
                     <td className="p-2.5 font-sans text-txt-muted text-[11px]">{row.explanation}</td>
                   </tr>
                 ))}
@@ -312,13 +313,13 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ activeClass, activeDim
               <div className="p-2.5 rounded-lg border border-border bg-bg-elevated">
                 <span className="text-txt-muted block text-[10px] uppercase font-bold">Baseline F1 (validation)</span>
                 <strong className="text-lg text-txt-primary font-mono">
-                  {classData.baseline.f1 !== null ? `${(classData.baseline.f1 * 100).toFixed(1)}%` : "N/A"}
+                  {fmtPct(classData.baseline.f1)}
                 </strong>
               </div>
               <div className="p-2.5 rounded-lg border border-border bg-bg-elevated">
                 <span className="text-txt-muted block text-[10px] uppercase font-bold">Recall (TPR)</span>
                 <strong className="text-lg text-txt-primary font-mono">
-                  {classData.baseline.tpr !== null ? `${(classData.baseline.tpr * 100).toFixed(1)}%` : "N/A"}
+                  {fmtPct(classData.baseline.tpr)}
                 </strong>
               </div>
             </div>
