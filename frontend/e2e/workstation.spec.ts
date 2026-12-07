@@ -6,7 +6,7 @@ async function getOrInitAudit(request: any): Promise<string> {
     if (existingResp.ok()) {
       const audits = await existingResp.json();
       // Only reuse runs on the planted sample this spec expects (other specs create their own datasets).
-      const completed = audits.find((a: any) => a.status === "COMPLETED" && a.dataset_id === "cic2017_sample_planted");
+      const completed = audits.find((a: any) => a.status === "COMPLETED" && a.dataset_id === "cic2017_sample_planted" && a.total_steps === 1);
       if (completed) return completed.run_id;
     }
   } catch (e) {

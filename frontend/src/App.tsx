@@ -13,6 +13,7 @@ const RemediationScreen = lazy(() => import("@/features/remediation/RemediationS
 const ReportsScreen = lazy(() => import("@/features/reports/ReportsScreen").then((m) => ({ default: m.ReportsScreen })));
 const ImprovementScreen = lazy(() => import("@/features/improvement/ImprovementScreen").then((m) => ({ default: m.ImprovementScreen })));
 const ComparisonScreen = lazy(() => import("@/features/comparison/ComparisonScreen").then((m) => ({ default: m.ComparisonScreen })));
+const SettingsScreen = lazy(() => import("@/features/settings/SettingsScreen").then((m) => ({ default: m.SettingsScreen })));
 const HistoryScreen = lazy(() => import("@/features/history/HistoryScreen").then((m) => ({ default: m.HistoryScreen })));
 
 // Warm the chunk cache once the first screen has rendered so navigation never waits on the network.
@@ -79,6 +80,8 @@ export const App: React.FC = () => {
               <Route path="/reports" element={<ReportsScreen />} />
               <Route path="/export" element={<Navigate to="/reports" replace />} />
               <Route path="/audit-log" element={<Navigate to="/reports" replace />} />
+
+              <Route path="/settings" element={<SettingsScreen />} />
 
               {/* History */}
               <Route path="/history" element={<HistoryScreen />} />

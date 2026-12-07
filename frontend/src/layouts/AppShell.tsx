@@ -5,42 +5,32 @@ import {
   Database,
   LayoutDashboard,
   Microscope,
-  Sliders,
   FileCheck,
   ChevronLeft,
   ChevronRight,
   Activity,
   HelpCircle,
   Hash,
-  Sparkles,
   Wrench,
   BarChart2,
-  Clock,
+  Settings,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { useAuditContext } from "@/stores/AuditContext";
 import { WorkflowBar } from "@/components/common/WorkflowBar";
 import { api } from "@/api/client";
 import { Modal } from "@/components/ui/Modal";
+import { WORKSPACES, workspaceFor, tabMatches } from "./navigation";
 
-interface NavItem {
-  name: string;
-  path: string;
-  icon: React.ReactNode;
-  badge?: string;
-}
-
-const PRIMARY_NAV_ITEMS: NavItem[] = [
-  { name: "Home", path: "/", icon: <LayoutDashboard className="h-4 w-4" /> },
-  { name: "Dataset", path: "/dataset", icon: <Database className="h-4 w-4" /> },
-  { name: "Audit", path: "/audit", icon: <Activity className="h-4 w-4" /> },
-  { name: "Findings", path: "/findings", icon: <Microscope className="h-4 w-4" /> },
-  { name: "Improvement", path: "/improvement", icon: <Wrench className="h-4 w-4" />, badge: "NEW" },
-  { name: "Comparison", path: "/comparison", icon: <BarChart2 className="h-4 w-4" /> },
-  { name: "Remediation", path: "/remediation", icon: <Sliders className="h-4 w-4" />, badge: "OPTIONAL" },
-  { name: "Verify & Report", path: "/reports", icon: <FileCheck className="h-4 w-4" /> },
-  { name: "History", path: "/history", icon: <Clock className="h-4 w-4" /> },
-];
+const NAV_ICONS: Record<string, React.ReactNode> = {
+  overview: <LayoutDashboard className="h-4 w-4" />,
+  dataset: <Database className="h-4 w-4" />,
+  audit: <Microscope className="h-4 w-4" />,
+  improvement: <Wrench className="h-4 w-4" />,
+  verification: <BarChart2 className="h-4 w-4" />,
+  reports: <FileCheck className="h-4 w-4" />,
+  settings: <Settings className="h-4 w-4" />,
+};
 
 export const AppShell: React.FC = () => {
   const location = useLocation();
@@ -67,37 +57,7 @@ export const AppShell: React.FC = () => {
     };
   }, []);
 
-  const isNavActive = (itemPath: string) => {
-    const p = location.pathname;
-    if (itemPath === "/") {
-      return p === "/" || p === "/home" || p === "/overview";
-    }
-    if (itemPath === "/dataset") {
-      return p.startsWith("/dataset") || p.startsWith("/ingestion");
-    }
-    if (itemPath === "/audit") {
-      return p.startsWith("/audit");
-    }
-    if (itemPath === "/findings") {
-      return p.startsWith("/findings") || p.startsWith("/heatmap") || p.startsWith("/diagnostics") || p.startsWith("/matrix");
-    }
-    if (itemPath === "/remediation") {
-      return p.startsWith("/remediation");
-    }
-    if (itemPath === "/reports") {
-      return p.startsWith("/reports") || p.startsWith("/export") || p.startsWith("/audit-log");
-    }
-    if (itemPath === "/improvement") {
-      return p.startsWith("/improvement");
-    }
-    if (itemPath === "/comparison") {
-      return p.startsWith("/comparison");
-    }
-    if (itemPath === "/history") {
-      return p.startsWith("/history");
-    }
-    return p.startsWith(itemPath);
-  };
+  const activeWorkspace = workspaceFor(location.pathname);
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-bg-main text-txt-primary">
@@ -139,22 +99,23 @@ export const AppShell: React.FC = () => {
         </div>
 
         {/* Primary Navigation */}
-        <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-4 scrollbar-thin">
+        <nav aria-label="Workspaces" className="flex-1 space-y-1 overflow-y-auto px-2.5 py-4 scrollbar-thin">
           {!collapsed && (
             <p className="px-2.5 py-1 text-[10px] font-bold tracking-widest text-txt-muted/80 uppercase">
               WORKFLOW
             </p>
           )}
-          {PRIMARY_NAV_ITEMS.map((item) => {
-            const isActive = isNavActive(item.path);
+          {WORKSPACES.map((item) => {
+            const isActive = activeWorkspace?.id === item.id;
             return (
               <Link
-                key={item.path}
+                key={item.id}
                 to={item.path}
+                aria-current={isActive ? "page" : undefined}
                 className={cn(
                   "flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition-all group relative",
                   isActive
-                    ? "bg-accent-primary/15 text-white font-semibold border border-accent-primary/30"
+                    ? "bg-accent-primary/15 text-txt-primary font-semibold border border-accent-primary/30"
                     : "text-txt-secondary hover:bg-bg-elevated/70 hover:text-txt-primary"
                 )}
                 title={collapsed ? item.name : undefined}
@@ -169,15 +130,10 @@ export const AppShell: React.FC = () => {
                       isActive ? "text-accent-secondary" : "text-txt-muted group-hover:text-txt-primary"
                     )}
                   >
-                    {item.icon}
+                    {NAV_ICONS[item.id]}
                   </span>
                   {!collapsed && <span className="truncate">{item.name}</span>}
                 </div>
-                {!collapsed && item.badge && (
-                  <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-bg-elevated text-txt-muted border border-border">
-                    {item.badge}
-                  </span>
-                )}
               </Link>
             );
           })}
@@ -235,7 +191,7 @@ export const AppShell: React.FC = () => {
               )}
             </div>
             {!collapsed && (
-              <span className="font-mono text-[10px] text-txt-muted/70">127.0.0.1</span>
+              <span className="font-mono text-[10px] text-txt-muted">127.0.0.1</span>
             )}
           </div>
         </div>
@@ -306,6 +262,27 @@ export const AppShell: React.FC = () => {
 
         {/* Content Body */}
         <main className="flex-1 overflow-y-auto p-6 scrollbar-thin">
+          {activeWorkspace && activeWorkspace.tabs.length > 1 && (
+            <div role="tablist" aria-label={activeWorkspace.name} className="mb-4 flex gap-1 border-b border-border">
+              {activeWorkspace.tabs.map((t) => {
+                const on = tabMatches(location.pathname, t);
+                return (
+                  <Link
+                    key={t.path}
+                    to={t.path}
+                    role="tab"
+                    aria-selected={on}
+                    className={cn(
+                      "-mb-px border-b-2 px-3 py-2 text-xs font-medium transition-colors",
+                      on ? "border-accent-primary text-txt-primary" : "border-transparent text-txt-muted hover:text-txt-primary"
+                    )}
+                  >
+                    {t.label}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
           <Suspense
             key={location.pathname}
             fallback={<div className="p-6 text-sm text-txt-muted" role="status">Loading…</div>}
@@ -323,7 +300,7 @@ export const AppShell: React.FC = () => {
               intrusion detection system.
             </span>
           </div>
-          <span className="hidden sm:inline font-mono text-[10px] text-txt-muted/70">
+          <span className="hidden sm:inline font-mono text-[10px] text-txt-muted">
             Local-First Execution · Cryptographic Lineage · Zero Remote Telemetry
           </span>
         </footer>

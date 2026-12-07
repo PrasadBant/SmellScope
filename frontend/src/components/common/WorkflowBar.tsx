@@ -100,7 +100,7 @@ export const WorkflowBar: React.FC = () => {
                 <span
                   className={cn(
                     "text-[10px] font-mono",
-                    isActive ? "text-white/80" : "text-txt-muted"
+                    isActive ? "text-white" : "text-txt-muted"
                   )}
                 >
                   {st.num}
