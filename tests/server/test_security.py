@@ -134,3 +134,42 @@ def test_api_only_answers_loopback_host_names():
 def test_errors_do_not_leak_server_paths_or_tracebacks():
     r = client.post("/api/v1/audits", json={"dataset_id": "nope"})
     assert "Traceback" not in r.text and "Users" + chr(92) not in r.text and "/home/" not in r.text
+
+
+# --- CORS and persistence (Section 06) -------------------------------------------------------------------------------
+
+def test_cors_allows_only_local_origins():
+    ok = client.get("/api/v1/health", headers={"Origin": "http://localhost:5173"})
+    assert ok.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    evil = client.get("/api/v1/health", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in evil.headers
+    pre = client.options("/api/v1/audits", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
+    assert "access-control-allow-origin" not in pre.headers
+
+
+def test_interrupted_write_never_restores_as_a_finished_run(tmp_path, monkeypatch):
+    """results.json is written last and atomically: a crash before it leaves no run, and a stray temp file is ignored."""
+    import json
+    from smellscope.pipeline import orchestrator
+    from smellscope.server.dependencies import audit_job_manager
+    monkeypatch.setenv("SMELLSCOPE_HOME", str(tmp_path))
+    split = {"seed": 1, "split_hash": "h", "train_ids": [1], "val_ids": [2], "test_ids": [3]}
+    real = orchestrator._atomic_write_json
+
+    def crash_on_results(path, obj):
+        if path.name == "results.json":
+            raise OSError("simulated crash while writing results")
+        return real(path, obj)
+
+    monkeypatch.setattr(orchestrator, "_atomic_write_json", crash_on_results)
+    with pytest.raises(OSError):
+        orchestrator.persist_run("run_crash_test_1", {"run_id": "run_crash_test_1"}, split)
+    monkeypatch.setattr(orchestrator, "_atomic_write_json", real)
+    assert not (tmp_path / "run_crash_test_1" / "results.json").exists()
+    assert audit_job_manager.get_job("run_crash_test_1") is None
+
+    # a truncated results.json (legacy non-atomic write) is refused, not served as a run
+    (tmp_path / "run_trunc_test_1").mkdir()
+    (tmp_path / "run_trunc_test_1" / "results.json").write_text('{"run_id": "run_trunc', encoding="utf-8")
+    assert audit_job_manager.get_job("run_trunc_test_1") is None
+    assert all(a["run_id"] != "run_trunc_test_1" for a in client.get("/api/v1/audits").json())

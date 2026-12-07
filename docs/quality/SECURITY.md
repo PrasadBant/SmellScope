@@ -24,6 +24,23 @@ treated as untrusted. Regression tests: `tests/server/test_security.py`, `tests/
 * Error responses contain no traceback or server path.
 * Python dependencies: `pip-audit -r requirements.txt` reports no known vulnerabilities.
 
+## Final acceptance pass (persistence, restart, CORS)
+
+* **Defect fixed - history lost on restart.** Completed runs on disk were only found by exact id, so after a restart the
+  history list was empty. `list_jobs` now also loads completed runs found on disk (a run counts as finished only when
+  `results.json`, written last and atomically, exists).
+* **Defect fixed - wrong dataset after restart.** For a restored run the repair workflow fell back to *the first
+  registered dataset* when the run's own was not in memory, so a repair or comparison could silently run against different
+  data. It now rebuilds the run's own upload only if the file's SHA-256 equals the fingerprint stored with the run, using
+  the run's recorded label column, benign class, row cap and seed, and only if every row id of the persisted split exists
+  in the result. Otherwise it refuses with an explanatory error; findings stay readable. Runs record the registry id
+  (`dataset.registry_id`); runs saved before this change restore with the file name and cannot be repaired after a restart.
+* New tests: `tests/server/test_restart_recovery.py` (history survives, same split hash, repair works again, altered upload
+  refused), `test_security.py` (CORS allows only local origins; a crash while writing `results.json` or a truncated file
+  never restores as a run).
+* Re-run: `pip-audit -r requirements.txt` found no known vulnerabilities; `npm audit --omit=dev` reports only the
+  react-router advisories listed below.
+
 ## Remaining limitations (not fixed)
 
 * **react-router 6.x advisories** (`npm audit --omit=dev`: 1 high, 1 moderate): open redirect through `<Link>`/`redirect()`
