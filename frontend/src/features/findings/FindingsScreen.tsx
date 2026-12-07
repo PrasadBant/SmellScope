@@ -306,7 +306,7 @@ export const FindingsScreen: React.FC = () => {
                     {scoresData.formula || "Overall = 0.30*Quality + 0.30*Suitability + 0.20*Reliability + 0.20*(100 - Shortcut_Risk)"}
                   </code>
                   <p className="text-[11px] text-txt-muted pt-1">
-                    Evidence coverage: <strong className="text-txt-primary">{((scoresData.evidence_coverage || 1.0) * 100).toFixed(0)}%</strong> of heuristics empirically evaluated.
+                    Evidence coverage: <strong className="text-txt-primary">{((scoresData.evidence_coverage ?? 0) * 100).toFixed(0)}%</strong> of heuristics empirically evaluated.
                   </p>
                 </div>
 
@@ -368,7 +368,7 @@ export const FindingsScreen: React.FC = () => {
                         <tr key={i} className="hover:bg-bg-elevated/40">
                           <td className="p-2.5 font-bold font-sans text-txt-primary">{row.metric}</td>
                           <td className="p-2.5 text-txt-secondary">{row.measured_value}</td>
-                          <td className="p-2.5 text-right font-bold text-txt-primary">{row.subscore}</td>
+                          <td className="p-2.5 text-right font-bold text-txt-primary">{row.subscore ?? "Not evaluated"}</td>
                           <td className="p-2.5 text-right text-txt-muted">{row.weight?.toFixed(2)}</td>
                           <td className="p-2.5 text-right font-bold text-accent-secondary">+{row.contribution?.toFixed(2)}</td>
                           <td className="p-2.5 font-sans text-txt-muted text-[11px]">{row.explanation}</td>

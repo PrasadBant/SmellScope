@@ -250,8 +250,9 @@ def get_smell_matrix_heatmap(run_id: str) -> Dict[str, Any]:
             paper.get("HDF"),
             paper.get("PDD"),
             paper.get("TC"),
-            sfi_info.get("excess_fragility") or (sfi_info.get("sfi_top") if sfi_info.get("sfi_top") is not None else None),
-            ggi_info.get("generalization_gap") or ggi_info.get("ggi"),
+            sfi_info.get("sfi_top"),
+            # A negative gap means no generalisation loss; the matrix shows it as 0. None stays "not evaluated".
+            (max(0.0, ggi_info["gap"]) if ggi_info.get("gap") is not None else None),
         ]
         # Round non-null values
         row = [round(float(v), 3) if (v is not None and not np.isnan(v)) else None for v in row]

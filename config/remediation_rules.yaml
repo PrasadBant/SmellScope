@@ -8,6 +8,14 @@ rules:
       synthetic-planted: "Destination Port"
     threshold: 49151
     operator: "gt"
+  quarantine_background_ports:
+    name: "Quarantine Background-Port Flows"
+    description: "Quarantine flows to background-service ports (heuristics.bg_ports, the UGT set) whose attack label may be unreliable."
+    target_column_by_schema:
+      cic-ids-2017: "Destination Port"
+      unsw-nb15: "dsport"
+      synthetic-planted: "Destination Port"
+    operator: "in_bg_ports"
   quarantine_zero_window:
     name: "Quarantine Zero TCP Window"
     description: "Quarantine flows with zero backward TCP window size."

@@ -85,30 +85,30 @@ def compute_shortcut_risk_score(
             continue
         sfi_info = cls_res.get("sfi", {})
         if sfi_info and isinstance(sfi_info, dict):
-            excess = float(sfi_info.get("excess_fragility", 0.0) or 0.0)
-            z_score = float(sfi_info.get("z", 0.0) or sfi_info.get("z_score", 0.0) or 0.0)
+            # Measured fields only (see smellscope/core/sfi.py): "delta" is dSFI = SFI_top - null mean and
+            # "z" is its null-calibrated z-score (None when the null had no spread or SFI was not evaluated).
+            excess = float(sfi_info.get("delta") or 0.0)
+            z_raw = sfi_info.get("z")
+            z_score = float(z_raw) if z_raw is not None else 0.0
             flagged = bool(sfi_info.get("flag", False))
-            sus_feats = sfi_info.get("suspicious_features", [])
-
-            if sus_feats and z_score == 0.0:
-                z_score = 3.5
+            tops = sfi_info.get("top_features") or []
 
             # Risk calculation: z >= 2.0 indicates statistical significance
-            if flagged or z_score >= 2.0 or len(sus_feats) > 0:
-                c_risk = min(100.0, 50.0 + (z_score - 2.0) * 15.0 + excess * 100.0)
-                top_feat = sfi_info.get("top_shortcut_feature") or sfi_info.get("top_feature")
-                if not top_feat and sus_feats:
-                    top_feat = sus_feats[0]
+            if flagged or z_score >= 2.0:
+                c_risk = min(100.0, 50.0 + (z_score - 2.0) * 15.0 + max(excess, 0.0) * 100.0)
+                top_feat = tops[0] if tops else None
                 if top_feat:
                     top_sfi_features.append(str(top_feat))
                     candidate_shortcuts.append({
                         "feature": str(top_feat),
                         "class": cls_res.get("class", "Unknown"),
-                        "reason": f"SFI excess fragility={excess:.3f} (z={z_score:.2f})",
+                        "reason": f"SFI excess over null (dSFI)={excess:.3f}" + (f", z={z_score:.2f}" if z_raw is not None else ", z undefined"),
                         "severity": "CRITICAL" if z_score >= 3.0 else "HIGH",
                     })
-            else:
+            elif sfi_info.get("sfi_top") is not None:
                 c_risk = min(40.0, max(0.0, z_score * 15.0))
+            else:
+                continue  # SFI was not evaluated (too little evidence): not a zero risk, just no evidence
             sfi_risks.append(c_risk)
 
     sfi_risk_subscore = max(sfi_risks) if sfi_risks else 0.0
@@ -152,7 +152,7 @@ def compute_shortcut_risk_score(
 
     hdf_risk_subscore = max(hdf_risks) if hdf_risks else 0.0
 
-    # 3. UGT (Unclear Ground Truth / Ephemeral Port Binding)
+    # 3. UGT (Unclear Ground Truth: background-service ports)
     ugt_risks: List[float] = []
     for cls_res in classes_data:
         if not isinstance(cls_res, dict):
@@ -172,7 +172,7 @@ def compute_shortcut_risk_score(
 
     ugt_risk_subscore = max(ugt_risks) if ugt_risks else 0.0
 
-    # 4. WL (Wrong Labels / Packet Length Sequence Fingerprints)
+    # 4. WL (Wrong Labels: possible label noise)
     wl_risks: List[float] = []
     for cls_res in classes_data:
         if not isinstance(cls_res, dict):
@@ -238,13 +238,27 @@ def compute_shortcut_risk_score(
         "wl_repetition": wl_risk_subscore,
         "tc_traffic_collapse": tc_risk_subscore,
     }
-
-    weighted_total = sum(raw_subscores[k] * weights.get(k, 0.0) for k in raw_subscores)
+    # A component with no evaluated class is "not evaluated", never a zero risk. The score is the weighted
+    # mean over the evaluated components only, and coverage reports how many of the five were evaluated.
+    evaluated = {
+        "sfi_excess_fragility": bool(sfi_risks),
+        "hdf_dominance": bool(hdf_risks) or (preliminary_scan and hdf_risk_subscore > 0),
+        "ugt_port_artifacts": bool(ugt_risks),
+        "wl_repetition": bool(wl_risks),
+        "tc_traffic_collapse": bool(tc_risks),
+    }
+    used_weight = sum(weights.get(k, 0.0) for k, ok in evaluated.items() if ok)
+    weighted_total = (
+        sum(raw_subscores[k] * weights.get(k, 0.0) for k, ok in evaluated.items() if ok) / used_weight
+        if used_weight > 0 else 0.0
+    )
     final_score = clamp_score(weighted_total)
+    n_evaluated = sum(evaluated.values())
 
     breakdown = [
         {
             "metric": "SFI Null-Calibrated Excess Fragility",
+            "evaluated": evaluated["sfi_excess_fragility"],
             "measured_value": f"Max SFI risk subscore: {sfi_risk_subscore:.1f}/100",
             "subscore": round(sfi_risk_subscore, 1),
             "weight": round(weights.get("sfi_excess_fragility", 0.0), 2),
@@ -254,33 +268,37 @@ def compute_shortcut_risk_score(
         },
         {
             "metric": "HDF Single-Feature Dominance",
+            "evaluated": evaluated["hdf_dominance"],
             "measured_value": f"Max HDF risk subscore: {hdf_risk_subscore:.1f}/100",
             "subscore": round(hdf_risk_subscore, 1),
             "weight": round(weights.get("hdf_dominance", 0.0), 2),
             "contribution": round(hdf_risk_subscore * weights.get("hdf_dominance", 0.0), 2),
-            "explanation": "Flags features that achieve near-perfect classification alone without secondary support.",
+            "explanation": "Highest F1 reached by a single feature on its own; it can be a genuine signature or an artifact.",
             "affected_count": len(top_hdf_features),
         },
         {
-            "metric": "UGT Dynamic / Ephemeral Port Reliance",
+            "metric": "UGT Background-Port Label Ambiguity",
+            "evaluated": evaluated["ugt_port_artifacts"],
             "measured_value": f"Max UGT risk subscore: {ugt_risk_subscore:.1f}/100",
             "subscore": round(ugt_risk_subscore, 1),
             "weight": round(weights.get("ugt_port_artifacts", 0.0), 2),
             "contribution": round(ugt_risk_subscore * weights.get("ugt_port_artifacts", 0.0), 2),
-            "explanation": "Detects attack flows bound to ephemeral ports (>49151) that fail in production.",
+            "explanation": "Share of attack flows to background-service ports, where the attack label may be unreliable.",
             "affected_count": int(ugt_risk_subscore > 25.0),
         },
         {
-            "metric": "WL Repetitive Packet Sequence Fingerprints",
+            "metric": "WL Possible Label Noise",
+            "evaluated": evaluated["wl_repetition"],
             "measured_value": f"Max WL risk subscore: {wl_risk_subscore:.1f}/100",
             "subscore": round(wl_risk_subscore, 1),
             "weight": round(weights.get("wl_repetition", 0.0), 2),
             "contribution": round(wl_risk_subscore * weights.get("wl_repetition", 0.0), 2),
-            "explanation": "Identifies artificial repetition in packet length sequences from automated testbed scripts.",
+            "explanation": "Share of attack flows whose nearest neighbours are mostly benign, a sign of label noise.",
             "affected_count": int(wl_risk_subscore > 25.0),
         },
         {
             "metric": "TC Traffic Collapse & Lack of Diversity",
+            "evaluated": evaluated["tc_traffic_collapse"],
             "measured_value": f"Max TC risk subscore: {tc_risk_subscore:.1f}/100",
             "subscore": round(tc_risk_subscore, 1),
             "weight": round(weights.get("tc_traffic_collapse", 0.0), 2),
@@ -290,20 +308,31 @@ def compute_shortcut_risk_score(
         },
     ]
 
+    for row_ in breakdown:
+        if not row_["evaluated"]:
+            row_["measured_value"] = "Not evaluated"
+            row_["subscore"] = None
+            row_["contribution"] = None
+            row_["affected_count"] = 0
+
     category = get_interpretation_category(final_score, bands)
 
-    evidence_coverage = 1.0 if classes_data else (0.2 if preliminary_scan else 0.0)
+    evidence_coverage = (n_evaluated / 5.0) if classes_data else (0.2 if preliminary_scan else 0.0)
 
     summary_parts = []
-    if final_score >= 75.0:
+    if n_evaluated == 0:
+        summary_parts.append("NOT ENOUGH EVIDENCE: no shortcut-related diagnostic could be evaluated for this audit.")
+    elif final_score >= 75.0:
         summary_parts.append("CRITICAL SHORTCUT VULNERABILITY: Benchmark is heavily dominated by testbed artifacts.")
     elif final_score >= 50.0:
         summary_parts.append("HIGH SHORTCUT RISK: Classifiers likely memorize dominant telemetry features.")
     elif final_score >= 25.0:
         summary_parts.append("MODERATE SHORTCUT RISK: Potential shortcut features detected; verify with feature ablation.")
     else:
-        summary_parts.append("LOW SHORTCUT RISK: No statistically significant shortcut artifacts detected.")
+        summary_parts.append("LOW SHORTCUT RISK: none of the evaluated diagnostics met a shortcut criterion.")
 
+    if 0 < n_evaluated < 5:
+        summary_parts.append(f"Based on {n_evaluated} of 5 diagnostics; the others could not be evaluated.")
     if candidate_shortcuts:
         feats = list({c["feature"] for c in candidate_shortcuts})
         summary_parts.append(f"Suspicious candidate feature(s): {', '.join(feats[:3])}.")

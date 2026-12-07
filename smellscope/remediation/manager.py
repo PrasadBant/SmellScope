@@ -268,6 +268,11 @@ def _evaluate_quarantine_mask(
             return (df[col_target] > threshold) & (df[label_col].isin(target_classes))
         elif op == "eq":
             return (df[col_target] == threshold) & (df[label_col].isin(target_classes))
+        elif op == "in_bg_ports":
+            from smellscope.pipeline.config import load_config
+            bg_ports = set(load_config().get("heuristics", {}).get("bg_ports", []))
+            ports = pd.to_numeric(df[col_target], errors="coerce")
+            return ports.isin(bg_ports) & (df[label_col].isin(target_classes))
         else:
             return pd.Series(False, index=df.index)
 
@@ -281,6 +286,19 @@ def _evaluate_quarantine_mask(
                 details={"rule": rule_name},
             )
         return (df[port_col] > 49151) & (df[label_col].isin(target_classes))
+
+    elif rule_name == "quarantine_background_ports":
+        port_col = ds.get("column_roles", {}).get("dst_port")
+        if not port_col or port_col not in df.columns:
+            raise SmellScopeError(
+                code=E_RULE_UNAVAILABLE,
+                message=f"Rule '{rule_name}' requires destination port column, but none found.",
+                details={"rule": rule_name},
+            )
+        from smellscope.pipeline.config import load_config
+        bg_ports = set(load_config().get("heuristics", {}).get("bg_ports", []))
+        ports = pd.to_numeric(df[port_col], errors="coerce")
+        return ports.isin(bg_ports) & (df[label_col].isin(target_classes))
 
     elif rule_name == "quarantine_zero_window":
         win_col = None

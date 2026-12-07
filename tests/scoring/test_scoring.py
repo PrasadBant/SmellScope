@@ -223,7 +223,7 @@ def test_shortcut_risk_score_clean():
                 "ugt": {"ugt_score": 0.05, "status": "PASS"},
                 "wl": {"wl_score": 0.02, "status": "PASS"},
                 "hdf": {"auc": 0.52, "dominant_feature": None, "status": "PASS"},
-                "sfi": {"fragility_ratio": 1.05, "suspicious_features": []},
+                "sfi": {"top_features": ["Flow Duration"], "sfi_top": 0.02, "delta": 0.0, "z": 0.1, "flag": False},
             }
         ],
     }
@@ -243,10 +243,12 @@ def test_shortcut_risk_score_severe_smells():
                 "wl": {"wl_score": 0.88, "status": "FAIL"},
                 "hdf": {"auc": 0.99, "dominant_feature": "Destination Port", "status": "FAIL"},
                 "sfi": {
-                    "fragility_ratio": 8.5,
+                    "top_features": ["Destination Port", "Flow Duration"],
+                    "categories": ["A", "C"],
+                    "sfi_top": 0.9,
+                    "delta": 0.85,
                     "z": 4.2,
-                    "excess_fragility": 0.85,
-                    "suspicious_features": ["Destination Port", "Flow Duration"],
+                    "flag": True,
                 },
             }
         ],
@@ -352,7 +354,8 @@ def test_overall_dataset_assessment_synthesis():
 
     assert assessment["scoring_version"] == SCORING_VERSION
     assert 0.0 <= assessment["overall_score"] <= 100.0
-    assert assessment["evidence_coverage"] == 1.0
+    # TC and SFI were not supplied in this fixture, so coverage is honestly below 1.
+    assert 0.0 < assessment["evidence_coverage"] < 1.0
 
     # Verify mathematical synthesis: 0.30*DQ + 0.30*NIDS + 0.20*Rel + 0.20*(100 - Risk)
     dq = assessment["dimensions"]["data_quality"]["score"]
@@ -397,3 +400,18 @@ def test_breakdown_formatters():
     assert "<th>Metric / Component</th>" in html
     assert "Missing Values (Completeness)" in html
     assert "+23.75" in html
+
+
+def test_shortcut_risk_unevaluated_components_are_not_zero_risk():
+    audit = {"classes": [{"class": "X", "paper": {"HDF": 0.2}, "sfi": {"top_features": [], "sfi_top": None, "z": None, "flag": False}}]}
+    res = compute_shortcut_risk_score(audit_result=audit)
+    by = {r["metric"]: r for r in res["breakdown"]}
+    assert by["SFI Null-Calibrated Excess Fragility"]["evaluated"] is False
+    assert by["SFI Null-Calibrated Excess Fragility"]["subscore"] is None
+    assert by["HDF Single-Feature Dominance"]["evaluated"] is True
+    assert res["evidence_coverage"] == 0.2
+
+
+def test_shortcut_risk_with_no_evaluated_evidence_says_so():
+    res = compute_shortcut_risk_score(audit_result={"classes": [{"class": "X", "paper": {}, "sfi": {"flag": False}}]})
+    assert res["evidence_coverage"] == 0.0 and "NOT ENOUGH EVIDENCE" in res["summary"]
