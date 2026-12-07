@@ -100,3 +100,15 @@ test.describe("Shell: navigation, theme and cancellation", () => {
     await expect(page.getByText("CANCELLED").first()).toBeVisible();
   });
 });
+
+test("settings: detail level persists across reload", async ({ page }) => {
+  await page.goto("/settings");
+  await page.getByRole("radio", { name: "advanced" }).click();
+  await expect(page.getByRole("radio", { name: "advanced" })).toHaveAttribute("aria-checked", "true");
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "advanced" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("radio", { name: "basic" }).click();
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "basic" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText(/no telemetry/i)).toBeVisible();
+});

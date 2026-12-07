@@ -22,3 +22,26 @@ test("dataset health reports infinite and non-numeric values from an uploaded fi
   await expect(page.getByText(/7 non-numeric cell\(s\) in 1 column\(s\) were converted to missing/)).toBeVisible();
   await page.screenshot({ path: "test-results/dataset-health.png" });
 });
+
+test("dataset workspace: upload, invalid file rejection, selection and validation hand-off", async ({ page, request }) => {
+  test.setTimeout(120000);
+  const hostile = `a,b\n1,2\n`;
+  await page.goto("/dataset");
+
+  // An invalid file is rejected with a message and nothing is selected.
+  await page.locator('input[type="file"]').setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not a dataset") });
+  await expect(page.getByRole("button", { name: /CONTINUE TO VALIDATION/i })).toBeDisabled();
+
+  // A valid file appears in the backend's dataset list and becomes the selection.
+  const rows = ["Destination Port,Flow Duration,Label"];
+  for (let i = 0; i < 60; i++) rows.push(`${80 + (i % 5)},${100 + i},BENIGN`);
+  for (let i = 0; i < 40; i++) rows.push(`${22 + (i % 3)},${900 + i},DoS`);
+  await page.locator('input[type="file"]').setInputFiles({ name: "ui_upload.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
+  const cont = page.getByRole("button", { name: /CONTINUE TO VALIDATION/i });
+  await expect(cont).toBeEnabled({ timeout: 20000 });
+  const list = (await (await request.get("/api/v1/datasets")).json()) as any[];
+  expect(list.some((d) => String(d.name ?? d.dataset_id).includes("ui_upload"))).toBeTruthy();
+
+  await cont.click();
+  await expect(page.getByText("Check Dataset Health")).toBeVisible();
+});
