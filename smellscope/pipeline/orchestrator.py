@@ -77,6 +77,12 @@ def run_audit(
     label_col = ds["label_col"]
     benign_label = ds["benign_label"]
     schema_id = ds.get("schema_id", "unknown")
+    # The feature-controllability taxonomy is selected by schema. Without this the per-class audit
+    # saw schema "unknown" and classified every feature UNMAPPED, so category eligibility never applied.
+    configured = cfg.get("schema_id")
+    cfg = {**cfg, "schema_id": configured if configured not in (None, "", "unknown") else schema_id}
+    if ds.get("column_roles"):
+        cfg["column_roles"] = {**ds["column_roles"], **cfg.get("column_roles", {})}
 
     evidence_label = "synthetic" if schema_id == "synthetic-planted" else "measured"
 
