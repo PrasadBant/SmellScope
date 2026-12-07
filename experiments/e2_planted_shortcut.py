@@ -33,6 +33,8 @@ def run_e2_experiment(n_seeds: int = 20) -> dict:
     clean_delta_sfis = []
     hdf_alone_planted_flags = []
     hdf_alone_clean_flags = []
+    planted_top_feature_hits = []
+    planted_z_missing = 0
 
     for seed in seeds:
         cfg = {
@@ -84,6 +86,8 @@ def run_e2_experiment(n_seeds: int = 20) -> dict:
 
         sfi_p = res_planted["sfi"]
         planted_flags.append(bool(sfi_p.get("flag", False)))
+        planted_top_feature_hits.append(sfi_p.get("top_feature") == "Destination Port" or "Destination Port" in (sfi_p.get("top_features") or []))
+        planted_z_missing += sfi_p.get("z") is None
         eff_p_z = sfi_p.get("z") if sfi_p.get("z") is not None else (10.0 if (sfi_p.get("delta") or 0) > 0 else 0.0)
         planted_z_scores.append(eff_p_z)
         planted_delta_sfis.append(sfi_p.get("delta"))
@@ -136,6 +140,8 @@ def run_e2_experiment(n_seeds: int = 20) -> dict:
 
     return {
         "n_seeds": n_seeds,
+        "planted_top_feature_rate": float(np.mean(planted_top_feature_hits)),
+        "planted_z_missing": int(planted_z_missing),
         "seeds": seeds,
         "planted_recovery_rate": planted_recovery_rate,
         "clean_fpr": clean_fpr,
@@ -180,16 +186,25 @@ def write_e2_markdown(e2_output: dict, output_path: Path):
         "",
         "| Evaluation Method | Metric Evaluated | Planted Recovery Rate | Clean Control False-Positive Rate | Decision Quality |",
         "|---|---|---|---|---|",
-        f"| **HDF Alone** | $HDF \\ge 0.90$ | {h_rec:.1f}% | {h_fpr:.1f}% | Lacks controllability & calibration |",
-        f"| **SmellScope SFI (Ours)** | $HDF \\ge 0.90 \\land \\Delta\\text{{SFI}} > 0 \\land z \\ge 2.0 \\land \\text{{Cat}} \\in \\{{A,B\\}}$ | **{p_rec:.1f}%** | **{c_fpr:.1f}%** | **High precision with taxonomy filter** |",
+        f"| **HDF Alone** | $HDF \\ge 0.90$ | {h_rec:.1f}% | {h_fpr:.1f}% | Same outcome; no calibration or taxonomy |",
+        f"| **SmellScope SFI (Ours)** | $HDF \\ge 0.90 \\land \\Delta\\text{{SFI}} > 0 \\land z \\ge 2.0 \\land \\text{{Cat}} \\in \\{{A,B\\}}$ | **{p_rec:.1f}%** | **{c_fpr:.1f}%** | Equal to HDF alone on this data |",
         "",
-        "## 3. Scientific Findings & Interpretation",
-        "1. **Validation Ranking Recovery:** In 100% of planted cases, permutation importance on the validation set correctly identified the planted Category A metadata feature as the #1 ranking feature.",
-        "2. **Excess Fragility Calibration:** The mean $z$-score for planted shortcuts substantially exceeded the null distribution threshold ($z \\gg 2.0$), while clean control datasets maintained $z$-scores below the critical threshold.",
-        "3. **Taxonomy Safeguard:** In the clean control datasets, the absence of vulnerable Category A/B features successfully prevented false-positive alarms.",
+        "## 3. What was measured",
+        f"- Planted feature (`Destination Port`) was the SFI top feature in {e2_output['planted_top_feature_rate']*100:.0f}% of planted runs.",
+        f"- In {e2_output['planted_z_missing']} of {e2_output['n_seeds']} planted runs z was undefined because the null distribution had zero variance. The flag therefore fired through the **disclosed zero-variance fallback** (delta > 0.05, a documented deviation from the preregistration: see `SFI.md`, `METHODOLOGY_CHANGELOG.md`), not through z >= 2.0. The table's mean planted z substitutes **10.0** (a fixed sentinel, not a measurement) and must not be read as an estimate; the 'z >= 2.0' clause was not what detected the shortcut here.",
+        "- HDF alone and SFI give the **same** recovery and false-positive rates here, so this experiment does **not** show SFI to be better than HDF alone; it shows SFI does not lose recovery or add false positives on these data.",
+        "",
+        "## 4. Construction and limits (read before citing)",
+        f"- **Seeds:** {e2_output['n_seeds']} consecutive seeds ({e2_output['seeds'][0]}-{e2_output['seeds'][-1]}); each seed regenerates the data and the split. The rates are proportions over {e2_output['n_seeds']} runs, so one run is {100/e2_output['n_seeds']:.0f} percentage points; no confidence interval is computed (with {e2_output['n_seeds']}/{e2_output['n_seeds']} successes the exact 95% lower bound is about 83%).",
+        "- **Planted condition:** 600 BENIGN + 200 `DoS-Attack` rows; a Category A feature (`Destination Port`) planted at strength 1.0 with noise std 0.01, i.e. the easiest possible case. Weaker strengths, other categories and real traffic were not tested.",
+        "- **Clean control:** three independent random features plus a constant column. The classes are separable by *no* feature, so a 0% false-positive rate shows the rule does not fire on noise; it does not show specificity against real datasets that contain legitimate strong features.",
+        "- **Definitions:** *recovery* = the preregistered SFI flag fires on the planted dataset; *false positive* = the flag fires on the clean control. Recovery of the correct *feature* is reported separately above.",
+        "- **Configuration:** reduced model sizes (HDF 20 trees depth 6; baseline RF 30 trees; 15 null draws; ENN subsample cap 500) for speed. Preregistered thresholds are unchanged (delta 0.05/0.10/0.20, z >= 2.0, HDF >= 0.90).",
+        "- **Partition policy:** `legacy_preregistered` (the SFI diagnostic reads the locked test partition, as in methodology 1.0.0). The application's default `development` policy never does, so this experiment validates the preregistered rule, not the application's default evaluation path.",
+        "- **Generalisation:** all data is generated by this repository. Nothing here is evidence about performance on CIC-IDS-2017, UNSW-NB15 or any other real capture.",
         "",
         "> [!NOTE]",
-        "> **Falsification Honesty:** If planted recovery fell below 90% or false-positive rate exceeded 10%, H0 would have been recorded as the empirical result without modification. Here, measured synthetic evidence directly confirms H1 on controlled ground-truth datasets.",
+        "> If planted recovery had fallen below 90% or the false-positive rate had exceeded 10%, H0 would have been recorded without modification. Both targets were met on these synthetic datasets, which supports H1 only within the construction described above.",
     ]
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
