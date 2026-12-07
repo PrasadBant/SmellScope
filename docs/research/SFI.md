@@ -23,7 +23,7 @@ $$\text{SFI}_{\text{top}} = \int_0^1 \text{Fragility}(j^*, \delta) \, d\delta$$
 
 ## 3. Monte Carlo Null Calibration
 
-To determine whether the observed fragility is statistically anomalous, SmellScope generates a Monte Carlo null distribution by drawing $B \ge 100$ random non-shortcut feature subsets $S_b$:
+To determine whether the observed fragility is statistically anomalous, SmellScope generates a Monte Carlo null distribution by drawing $B$ random feature subsets of equal size (preregistered default $B = 50$, fallback 20 logged in `degradations`) $S_b$:
 
 $$\text{SFI}_{\text{null}, b} = \int_0^1 \text{Fragility}(S_b, \delta) \, d\delta$$
 
@@ -36,7 +36,15 @@ $$z = \frac{\text{SFI}_{\text{top}} - \mu_{\text{null}}}{\sigma_{\text{null}}}$$
 
 ## 4. Suspicion Criteria
 
-A feature is flagged as a verified shortcut if and only if all three conditions are satisfied:
-1. **Excess Fragility**: $\text{SFI}_{\text{top}} > \mu_{\text{null}} + 2\sigma_{\text{null}}$ ($z > 2.0$, or $p < 0.05$).
-2. **High Dominance Precondition**: The feature exhibits $\text{HDF} \ge 0.60$.
-3. **Controllability Risk**: The feature belongs to **Category A** (trivial attacker evasion, such as port numbers or window sizes).
+These follow `PREREGISTRATION.md` §3 and `sfi.py`. The flag is raised only if **all three** hold:
+
+1. **High dominance (HDF).** $\text{HDF} \ge 0.90$ (`sfi.hdf_high`). A missing HDF never satisfies this.
+2. **Excess fragility.** $\Delta\text{SFI} > 0$ and $z \ge 2.0$ (`sfi.z_threshold`).
+3. **Category eligibility.**
+   - Any top feature in **Category A** or **B** (identifier/metadata or host fingerprint): eligible.
+   - Only **Category C** features: flagged with the note *needs context*.
+   - Only **Category D** features (protocol mechanism): never flagged.
+
+The 0.60 HDF figure used elsewhere is an operational *triage* band (see `HEURISTICS.md`), not part of this criterion.
+
+**Documented deviation from the preregistration.** If the null distribution has zero variance ($\sigma_{\text{null}} < 10^{-9}$), $z$ is undefined; the implementation then treats excess fragility as satisfied when $\Delta\text{SFI} > 0.05$. The preregistration required $\sigma_{\text{null}} > 0$. This degenerate-case rule is retained and disclosed in `METHODOLOGY_CHANGELOG.md`.

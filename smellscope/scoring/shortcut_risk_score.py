@@ -20,6 +20,7 @@ from smellscope.scoring.score_config import (
     get_default_scoring_config,
     get_interpretation_category,
 )
+from smellscope.pipeline.config import get_triage_thresholds
 from smellscope.scoring.score_validation import clamp_score, safe_ratio, sanitize_floats
 
 
@@ -120,6 +121,7 @@ def compute_shortcut_risk_score(
             continue
         paper = cls_res.get("paper", {})
         hdf_val = paper.get("HDF") if isinstance(paper, dict) else None
+        hdf_triage = get_triage_thresholds()["HDF"]
         top_feat = None
         if isinstance(paper, dict) and "details" in paper:
             top_feat = paper.get("details", {}).get("hdf_top_feature")
@@ -142,10 +144,10 @@ def compute_shortcut_risk_score(
                         "reason": f"HDF single-feature F1={hdf_val:.3f} >= 0.85",
                         "severity": "CRITICAL" if hdf_val >= 0.95 else "HIGH",
                     })
-            elif hdf_val >= 0.60:
-                c_risk = 40.0 + (hdf_val - 0.60) * 120.0
+            elif hdf_val >= hdf_triage:
+                c_risk = 40.0 + (hdf_val - hdf_triage) * 120.0
             else:
-                c_risk = (hdf_val / 0.60) * 30.0
+                c_risk = (hdf_val / hdf_triage) * 30.0
             hdf_risks.append(c_risk)
 
     hdf_risk_subscore = max(hdf_risks) if hdf_risks else 0.0

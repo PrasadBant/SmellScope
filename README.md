@@ -84,15 +84,17 @@ SmellScope provides cybersecurity researchers, dataset creators, and peer review
 
 SmellScope evaluates datasets against established empirical indicators:
 
-| Diagnostic Metric | Code | Target Flaw | Scientific Principle & Detection Logic | Risk Threshold |
-|---|:---:|---|---|:---:|
-| **Unrealistic Generalization** | `UGT` | Shortcut Over-Reliance | Detects perfect or near-perfect classification performance achieved via abnormally low feature entropy or single-feature separation. | Severity > 0.70 |
-| **Weak Labeling Artifacts** | `WL` | Generator Signatures | Identifies features whose distribution correlates strongly with packet generation tools rather than malicious behavior (e.g., rigid packet lengths, constant flow intervals). | Correlation > 0.85 |
-| **High Dominant Feature** | `HDF` | Decision Tree Shortcuts | Measures whether a single feature accounts for over 80% of model feature importance, creating an easily bypassed single point of failure. | Importance > 0.60 |
-| **Packet Distribution Distortion** | `PDD` | Unnatural Traffic Skew | Flags extreme packet inter-arrival or payload distributions that deviate severely from normal network operational baselines. | Deviation > 3.0 $\sigma$ |
-| **Temporal Correlation** | `TC` | Time-of-Day Leakage | Flags non-ephemeral timestamps or time-ordered flow sequences that separate benign and malicious traffic by capture hour rather than packet semantics. | Separability > 0.90 |
-| **Shortcut Fragility Index** | `SFI` | Brittle Decision Boundaries | Evaluates model performance decay under controlled feature perturbation, calibrated against a 100-run Monte Carlo empirical null distribution. | Decay z-score > 2.5 ($p < 0.01$) |
-| **Generalization Gap Index** | `GGI` | Distributional Fragility | Compares in-distribution cross-validation accuracy against out-of-distribution stress partitions to quantify real-world risk. | Gap > 0.25 |
+| Diagnostic Metric | Code | Definition (as implemented) | Operational triage band |
+|---|:---:|---|:---:|
+| **Unclear Ground Truth** | `UGT` | Fraction of a class's flows whose destination port is in the Flood et al. background-port set | ≥ 0.10 |
+| **Wrong Labels** | `WL` | Fraction of class samples mislabelled by Edited Nearest Neighbour (k = 4, ties counted as mislabelled) | ≥ 0.30 |
+| **Highly Dependent Features** | `HDF` | Maximum F1 of a single-feature Random Forest separating the class from benign | ≥ 0.60 |
+| **Poor Data Diversity** | `PDD` | Cluster-size-weighted mean pairwise cosine similarity within KMeans clusters of the class | ≥ 0.25 |
+| **Traffic Collapse** | `TC` | Largest cluster fraction of sampled pairs with cosine similarity above 0.95 | ≥ 0.85 |
+| **Shortcut Fragility Index** | `SFI` | Recall decay under bounded IQR perturbation of top features, calibrated against a Monte Carlo null of random feature sets (default 50 draws) | ≥ 0.15 |
+| **Generalization Gap Index** | `GGI` | Drop in macro F1 between random and group-held-out cross-validation (cluster proxy when capture groups are unavailable) | ≥ 0.10 |
+
+The triage bands drive UI emphasis only. The preregistered **suspicion flag** is separate: HDF ≥ 0.90, ΔSFI > 0, z ≥ 2.0, and feature-category eligibility (see `docs/research/SFI.md`). Metric definitions and methodology version are in `docs/research/HEURISTICS.md` and `docs/research/METHODOLOGY_CHANGELOG.md`.
 
 ### Feature Controllability Taxonomy
 To provide actionable cybersecurity context, features are categorized into:

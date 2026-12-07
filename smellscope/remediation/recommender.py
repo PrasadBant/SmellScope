@@ -8,6 +8,8 @@ dataset-dependent repair recommendations.
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
+
+from smellscope.pipeline.config import get_triage_thresholds
 import numpy as np
 import pandas as pd
 
@@ -286,7 +288,8 @@ def generate_repair_recommendations(
 
             # 7. HDF: Highly Dependent Features (Single Feature Dominance)
             hdf_score = heuristics.get("HDF")
-            if hdf_score is not None and hdf_score >= 0.60:
+            hdf_triage = get_triage_thresholds()["HDF"]
+            if hdf_score is not None and hdf_score >= hdf_triage:
                 # Dynamically locate empirical dominant feature
                 dominant_feature = None
                 details = heuristics.get("details", {})
@@ -310,11 +313,11 @@ def generate_repair_recommendations(
                         "category": "SHORTCUT_FRAGILITY",
                         "problem_name": f"Extreme Single-Feature Dominance (HDF) in '{cls_name}'",
                         "severity": "HIGH" if hdf_score >= 0.85 else "MEDIUM",
-                        "detected": f"HDF score is {hdf_score:.3f} (threshold: 0.60), showing artificial single-feature correlation on '{dominant_feature}'.",
+                        "detected": f"HDF score is {hdf_score:.3f} (triage threshold: {hdf_triage:.2f}), showing artificial single-feature correlation on '{dominant_feature}'.",
                         "why_it_matters": "A single telemetry column achieves near-perfect discrimination alone, rendering all other features redundant.",
                         "affected_columns": [dominant_feature],
                         "affected_records": n_class_records,
-                        "evidence": f"HDF={hdf_score:.3f} >= 0.60 safety threshold for class '{cls_name}' on feature '{dominant_feature}'.",
+                        "evidence": f"HDF={hdf_score:.3f} >= {hdf_triage:.2f} triage threshold for class '{cls_name}' on feature '{dominant_feature}'.",
                         "suggested_correction": f"Ablate or decorrelate '{dominant_feature}' in training to verify secondary feature robustness.",
                         "action_type": "FEATURE_ABLATION",
                         "action_params": {"features": [dominant_feature]},

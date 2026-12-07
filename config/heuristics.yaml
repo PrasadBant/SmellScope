@@ -2,6 +2,24 @@
 # Fixed in Phase 1 before running any evaluation.
 # Research Reference: Flood et al. EuroS&P 2024 / SmellScope Core Engine
 
+# --- Methodology version ---
+# Version of the preregistered scoring methodology. Bump only with a documented entry in
+# docs/research/METHODOLOGY_CHANGELOG.md; results from different versions are not comparable.
+methodology:
+  version: "1.0.0"
+
+# --- Operational triage thresholds (NOT preregistered scientific claims) ---
+# Used only to colour/prioritise results in the UI and to decide which recommendations to show.
+# The preregistered suspicion flag lives in `sfi:` below (hdf_high=0.90, z_threshold=2.0).
+triage:
+  UGT: 0.10
+  WL: 0.30
+  HDF: 0.60
+  PDD: 0.25
+  TC: 0.85
+  SFI: 0.15
+  GGI: 0.10
+
 # --- [PAPER] Five CSV Heuristics Configuration ---
 heuristics:
   # UGT: Destination ports identified by Flood et al. as background traffic

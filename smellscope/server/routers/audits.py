@@ -10,6 +10,7 @@ import pandas as pd
 
 from smellscope.api import get_fragility_grid
 from smellscope.core.errors import SmellScopeError
+from smellscope.pipeline.config import get_triage_thresholds
 from smellscope.server.dependencies import audit_job_manager, dataset_registry
 from smellscope.server.schemas.models import (
     AuditStartRequest,
@@ -209,15 +210,7 @@ def get_smell_matrix_heatmap(run_id: str) -> Dict[str, Any]:
 
     classes_data = job.result.get("classes", [])
     metrics = ["UGT", "WL", "HDF", "PDD", "TC", "SFI", "GGI"]
-    metric_thresholds = {
-        "UGT": 0.10,
-        "WL": 0.30,
-        "HDF": 0.60,
-        "PDD": 0.25,
-        "TC": 0.85,
-        "SFI": 0.15,
-        "GGI": 0.10,
-    }
+    metric_thresholds = get_triage_thresholds()
 
     class_names = [c.get("class", "Unknown") for c in classes_data]
     matrix: List[List[Optional[float]]] = []
