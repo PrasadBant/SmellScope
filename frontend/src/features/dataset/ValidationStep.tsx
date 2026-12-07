@@ -60,8 +60,9 @@ export const ValidationStep: React.FC<ValidationStepProps> = ({ benignLabel, dat
       <CardContent className="p-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
           <div>
-            <label className="text-txt-muted block mb-1 text-[11px] font-semibold">Ground-Truth Label Column</label>
+            <label htmlFor="label-col" className="text-txt-muted block mb-1 text-[11px] font-semibold">Ground-Truth Label Column</label>
             <input
+              id="label-col"
               type="text"
               list="schema-columns-list"
               value={labelCol}
@@ -76,8 +77,9 @@ export const ValidationStep: React.FC<ValidationStepProps> = ({ benignLabel, dat
             )}
           </div>
           <div>
-            <label className="text-txt-muted block mb-1 text-[11px] font-semibold">Benign Class Identifier</label>
+            <label htmlFor="benign-label" className="text-txt-muted block mb-1 text-[11px] font-semibold">Benign Class Identifier</label>
             <input
+              id="benign-label"
               type="text"
               list="schema-classes-list"
               value={benignLabel}
@@ -92,8 +94,9 @@ export const ValidationStep: React.FC<ValidationStepProps> = ({ benignLabel, dat
             )}
           </div>
           <div>
-            <label className="text-txt-muted block mb-1 text-[11px] font-semibold">Random Seed</label>
+            <label htmlFor="random-seed" className="text-txt-muted block mb-1 text-[11px] font-semibold">Random Seed</label>
             <input
+              id="random-seed"
               type="number"
               min="0"
               step="1"

@@ -33,7 +33,11 @@ as such rather than assumed to work.
 | Reports | Final-evaluation section | "Not performed" until recorded, then lists protocol | E2E `reports.spec.ts` | Pass |
 | History | List, active marker, reopen run | Restores active run, opens Findings | E2E `reports.spec.ts` | Pass |
 | All routes | Click-through of non-destructive controls | No console or HTTP errors | Crawl | Pass |
-| Dataset | Preprocessing step controls | — | — | **Not covered** by a strict spec |
+| Dataset | Label column, benign class, seed inputs | Labelled controls (accessible names); invalid column or class is rejected with a reason; negative seed clamps to 0 | E2E `preprocessing.spec.ts` | Pass |
+| Dataset | Preparation summary (Step 3) | Rows in file = removed (no label) + removed (per-class cap) + analysed; infinite and non-numeric cell counts; class counts exclude unlabeled rows; recorded SHA-256 equals the uploaded bytes | E2E `preprocessing.spec.ts` (expected values computed from the uploaded file) + `tests/test_preprocessing_integrity.py` | Pass |
+| Dataset | Single-class and unsupported files | Single-class: accepted in data-quality mode with unavailable diagnostics named. `.exe`: refused, no dataset created | E2E `preprocessing.spec.ts` | Pass |
+| Backend | Partition-fitting protocol | No `fit_preprocessor` call during a development audit receives a locked-test row; the baseline fits on training rows only; imputation uses training medians; the loaded dataset is never mutated | `tests/test_preprocessing_integrity.py` (spies every fit across audit, eval, GGI, SFI, heuristics) | Pass |
+| Dataset | Preprocessing has no user-adjustable transforms | The step is a read-only summary; imputation, min-max scaling and encoding are fitted inside each model run on training rows | Source review (`core/preprocess.py`) | Documented, not a control |
 | Overview | Status rows and single next action | Derived from the backend (dataset, audit, findings, improvement, verification); next action opens the right workspace | E2E `workstation.spec.ts` (`next-action`) | Pass |
 | Shell | Narrow-screen navigation | Menu button opens an overlay drawer; Escape, overlay click and navigation close it; no horizontal scroll at 390 px; permanent sidebar at 1440 px | E2E `shell.spec.ts` | Pass |
 | All routes | Text contrast (WCAG AA 4.5:1; 3:1 large) | Computed colour vs composited background, every route and tab, both themes | E2E `accessibility.spec.ts` | Pass (hover, focus and modal states **not covered**) |
@@ -58,3 +62,15 @@ Defects found by this integrated run and fixed in the same commit:
 | `workstation.spec.ts` asserted a label renamed earlier ("Baseline Test F1") | Playwright failure | Spec follows the new label |
 
 Commit `b5fd4de` was made while one unit test (a renamed card title) was failing; `6a5fb9e` repaired it. History was not rewritten; the current combined tree passes everything above.
+
+## Defects found while verifying Dataset preprocessing
+
+| Defect | Evidence | Fix |
+|---|---|---|
+| Rows with a blank or missing label were never detected: the loader converted the label column with `astype(str)` first, so they became a class literally named "nan" and "Rows Without a Label" could never be non-zero | Count assertion in `tests/test_preprocessing_integrity.py` failed (0 vs 5) | Missing labels are recorded before conversion, dropped and counted; they are not a class |
+| The step showed "Retained Rows" and "Rows Without a Label" but never the rows removed by the per-class cap, so the figures did not add up to the file | Review of the step against loader metadata | Row accounting: file = no label + per-class cap + analysed, from `rows_dropped_missing_label` / `rows_sampled_out` |
+| The step claimed "standard scalers, quantile transforms" are fitted; the code fits median imputation, min-max scaling and ordinal encoding | Source review of `core/preprocess.py` | Wording corrected |
+| A CSV with rows wider than its header was silently read with the leading columns promoted to an index, shifting every value | Ragged-file test began passing validation once label handling changed | Rejected with a stated reason |
+| The label, benign-class and seed `<label>`s were not linked to their inputs, so the inputs had no accessible name | Review while writing the spec | `htmlFor`/`id` added |
+
+Known limitation recorded, not changed: GGI and the unsupervised PDD/TC clustering fit their preprocessor on the pooled development rows (train + validation) of the class before cross-validation folds or clustering. No locked-test row is ever involved (verified above), but this is not a per-fold fit.

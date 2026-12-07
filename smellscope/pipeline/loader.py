@@ -144,6 +144,14 @@ def load_dataset(
             raw_df = pd.read_parquet(target_path)
         else:
             raw_df, encoding_used = read_csv_resilient(target_path, low_memory=False)
+            if not isinstance(raw_df.index, pd.RangeIndex):
+                # pandas silently promotes leading columns to an index when data rows are wider than the header,
+                # which shifts every value into the wrong column. That file is malformed; do not analyse it.
+                raise SmellScopeError(
+                    code=E_FILE,
+                    message="Malformed CSV: some rows have more fields than the header, so values would be read into the wrong columns.",
+                    details={"path": str(target_path)},
+                )
     except Exception as exc:
         raise SmellScopeError(
             code=E_FILE,
@@ -167,10 +175,14 @@ def load_dataset(
         )
 
     # Convert label column to string and strip whitespace
+    # A blank or missing label must stay missing (it is dropped below and counted); converting first with
+    # astype(str) would turn it into a class literally named "nan".
+    label_missing = raw_df[label_col].isna() | raw_df[label_col].astype(str).str.strip().eq("")
     raw_df[label_col] = raw_df[label_col].astype(str).str.strip()
+    raw_df.loc[label_missing, label_col] = np.nan
 
-    # Check unique labels in the label column
-    unique_labels = set(raw_df[label_col].unique())
+    # Check unique labels in the label column (rows without a label are not a class)
+    unique_labels = set(raw_df.loc[~label_missing, label_col].unique())
     if len(unique_labels) == 0:
         raise SmellScopeError(
             code=E_SCHEMA,
@@ -266,6 +278,7 @@ def load_dataset(
         df_loaded = df_clean.reset_index(drop=True)
 
     class_counts = {str(k): int(v) for k, v in df_loaded[label_col].value_counts().items()}
+    rows_sampled_out = int(len(df_clean) - len(df_loaded))
 
     loaded_dataset: Dict[str, Any] = {
         "df": df_loaded,
@@ -282,6 +295,8 @@ def load_dataset(
             "n_rows_loaded": len(df_loaded),
             "dropped_inf_nan": dropped_inf_nan,
             "rows_dropped_missing_label": rows_dropped_missing_label,
+            "rows_sampled_out": rows_sampled_out,
+            "max_rows_per_class": int(max_per_class) if max_per_class else None,
             "invalid_value_report": invalid_value_report,
             "encoding": encoding_used,
             "class_counts": class_counts,

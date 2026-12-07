@@ -33,6 +33,9 @@ class DatasetMetadataResponse(BaseModel):
     n_rows_raw: int
     n_rows_loaded: int
     dropped_inf_nan: int = 0
+    rows_dropped_missing_label: int = 0
+    rows_sampled_out: int = 0
+    max_rows_per_class: Optional[int] = None
     label_col: str = ""
     benign_label: str = ""
     schema_id: str = "unknown"

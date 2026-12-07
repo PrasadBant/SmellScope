@@ -380,7 +380,7 @@ export const DatasetScreen: React.FC = () => {
       {/* STEP 3 — DATA PREPROCESSING (Prepare Your Dataset)                         */}
       {/* ========================================================================= */}
       {currentStep === "3_PREPROCESSING" && (
-        <PreprocessingStep datasetMetadata={datasetMetadata} navigate={navigate} setActiveStage={setActiveStage} setCurrentStep={setCurrentStep} />
+        <PreprocessingStep datasetMetadata={datasetMetadata} profile={profile} navigate={navigate} setActiveStage={setActiveStage} setCurrentStep={setCurrentStep} />
       )}
     </div>
   );

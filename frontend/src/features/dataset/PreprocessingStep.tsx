@@ -1,58 +1,57 @@
-import { DatasetMetadata } from "@/types/api";
+import { DatasetMetadata, DatasetProfile } from "@/types/api";
 import { ArrowRight, ShieldCheck, Check } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 
 interface PreprocessingStepProps {
   datasetMetadata: DatasetMetadata | null;
+  profile?: DatasetProfile | null;
   navigate: (to: string) => void;
   setActiveStage: (stage: any) => void;
   setCurrentStep: any;
 }
 
-export const PreprocessingStep: React.FC<PreprocessingStepProps> = ({ datasetMetadata, navigate, setActiveStage, setCurrentStep }) => (
-  <div className="space-y-6">
+const n = (v: number | undefined | null) => (v === undefined || v === null ? "—" : v.toLocaleString());
+
+export const PreprocessingStep: React.FC<PreprocessingStepProps> = ({ datasetMetadata, profile, navigate, setActiveStage, setCurrentStep }) => {
+  const m = datasetMetadata;
+  const raw = m?.n_rows_raw;
+  const loaded = m?.n_rows_loaded;
+  const unlabeled = m?.rows_dropped_missing_label ?? 0;
+  const sampledOut = m?.rows_sampled_out ?? 0;
+  const cap = m?.max_rows_per_class;
+  const inf = profile?.infinite_value_summary;
+  const nonNumeric = Object.values(inf?.non_numeric_cells_by_col ?? {}).reduce((a, b) => a + b, 0);
+  const missing = profile?.missing_value_summary?.total_cells;
+  return (
+  <div className="space-y-6" data-testid="preprocessing-step">
     <div className="p-4 rounded-xl border border-border bg-bg-card">
       <h3 className="text-base font-bold text-txt-primary">Prepare Your Dataset</h3>
       <p className="text-xs text-txt-muted mt-1 leading-relaxed">
-        SmellScope prepares the data for analysis while preserving its original records and protecting the evaluation process.
+        Your file is never modified. SmellScope reads it, removes only rows that cannot be used, and learns any imputation or
+        scaling from the training partition alone.
       </p>
     </div>
 
-    {/* Preprocessing Summary Grid */}
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-      <Card className="p-4 space-y-1">
-        <span className="text-[10px] uppercase font-bold text-txt-muted tracking-wider">Original Raw Rows</span>
-        <p className="text-xl font-bold font-mono text-txt-primary">
-          {datasetMetadata?.n_rows_raw?.toLocaleString() || datasetMetadata?.n_rows_loaded?.toLocaleString() || "0"}
+    {/* Row accounting: every raw row is either analysed or listed as removed with its reason */}
+    <Card>
+      <CardHeader className="py-3 px-4">
+        <CardTitle className="text-sm">What happened to your rows</CardTitle>
+      </CardHeader>
+      <CardContent className="p-4">
+        <dl className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
+          <div data-testid="rows-raw"><dt className="uppercase font-bold text-txt-muted tracking-wider text-[10px]">Rows in file</dt><dd className="text-xl font-bold font-mono text-txt-primary">{n(raw)}</dd></div>
+          <div data-testid="rows-unlabeled"><dt className="uppercase font-bold text-txt-muted tracking-wider text-[10px]">Removed: no label</dt><dd className="text-xl font-bold font-mono text-txt-primary">{n(unlabeled)}</dd></div>
+          <div data-testid="rows-sampled"><dt className="uppercase font-bold text-txt-muted tracking-wider text-[10px]">Removed: per-class cap</dt><dd className="text-xl font-bold font-mono text-txt-primary">{n(sampledOut)}</dd><span className="text-[11px] text-txt-muted">{cap ? `seeded sample, at most ${cap.toLocaleString()} per class` : "no cap"}</span></div>
+          <div data-testid="rows-analysed"><dt className="uppercase font-bold text-txt-muted tracking-wider text-[10px]">Rows analysed</dt><dd className="text-xl font-bold font-mono text-txt-primary">{n(loaded)}</dd><span className="text-[11px] text-txt-muted">{m?.columns.length ?? 0} feature columns</span></div>
+        </dl>
+        <p className="mt-3 text-[11px] text-txt-muted" data-testid="cells-note">
+          {profile
+            ? `Cells converted to missing: ${(inf?.total_cells ?? 0).toLocaleString()} infinite, ${nonNumeric.toLocaleString()} non-numeric. Missing cells in the file: ${(missing ?? 0).toLocaleString()}. Rows are kept; missing values are filled with training-partition medians when a model is fitted.`
+            : "Cell-level health appears here after validation."}
         </p>
-        <span className="text-[11px] text-txt-muted">Loaded from source file</span>
-      </Card>
-
-      <Card className="p-4 space-y-1">
-        <span className="text-[10px] uppercase font-bold text-txt-muted tracking-wider">Retained Rows</span>
-        <p className="text-xl font-bold font-mono text-status-success">
-          {datasetMetadata?.n_rows_loaded?.toLocaleString() || "0"}
-        </p>
-        <span className="text-[11px] text-txt-muted">Valid for 60/20/20 partitioning</span>
-      </Card>
-
-      <Card className="p-4 space-y-1">
-        <span className="text-[10px] uppercase font-bold text-txt-muted tracking-wider">Rows Without a Label</span>
-        <p className="text-xl font-bold font-mono text-txt-muted">
-          {datasetMetadata?.dropped_inf_nan || 0}
-        </p>
-        <span className="text-[11px] text-txt-muted">Excluded (no class label)</span>
-      </Card>
-
-      <Card className="p-4 space-y-1">
-        <span className="text-[10px] uppercase font-bold text-txt-muted tracking-wider">Feature Count</span>
-        <p className="text-xl font-bold font-mono text-accent-secondary">
-          {datasetMetadata?.columns.length || 0}
-        </p>
-        <span className="text-[11px] text-txt-muted">Numeric continuous dimensions</span>
-      </Card>
-    </div>
+      </CardContent>
+    </Card>
 
     {/* Sealed Boundaries & Preprocessing Protocol Card */}
     <Card>
@@ -62,7 +61,7 @@ export const PreprocessingStep: React.FC<PreprocessingStepProps> = ({ datasetMet
           Sealed Preprocessing Boundaries & Split Protocol
         </CardTitle>
         <CardDescription>
-          Learned preprocessing transformations are fit strictly on the training partition to prevent data leakage.
+          Learned preprocessing is fitted on training rows only, and no preprocessing statistic is learned from the locked test partition.
         </CardDescription>
       </CardHeader>
       <CardContent className="p-4 space-y-4">
@@ -70,19 +69,19 @@ export const PreprocessingStep: React.FC<PreprocessingStepProps> = ({ datasetMet
           <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
             <span className="font-bold text-txt-primary block">Training Partition (60%)</span>
             <p className="text-[11px] text-txt-muted leading-relaxed">
-              Fit-only boundary. All standard scalers, quantile transforms, and median imputations are learned exclusively on this split.
+              Fit-only boundary. Median imputation, min-max scaling and category encoding are learned from these rows only.
             </p>
           </div>
           <div className="p-3 rounded-lg border border-border bg-bg-elevated space-y-1">
             <span className="font-bold text-txt-primary block">Validation Partition (20%)</span>
             <p className="text-[11px] text-txt-muted leading-relaxed">
-              Used for hyperparameter verification and Monte Carlo null calibration without compromising test isolation.
+              Used for development measurements and null calibration. Diagnostics read train and validation rows only.
             </p>
           </div>
           <div className="p-3 rounded-lg border border-status-success/40 bg-status-success/5 space-y-1">
             <span className="font-bold text-status-success block">Locked Test Partition (20%)</span>
             <p className="text-[11px] text-txt-muted leading-relaxed">
-              Strictly isolated and cryptographically fingerprinted. Never accessed during fitting, threshold search, or exploratory remediation.
+              Hashed and never read by diagnostics, fitting, recommendations or repairs. Only the explicit final evaluation scores it.
             </p>
           </div>
         </div>
@@ -141,4 +140,5 @@ export const PreprocessingStep: React.FC<PreprocessingStepProps> = ({ datasetMet
       </Button>
     </div>
   </div>
-);
+  );
+};

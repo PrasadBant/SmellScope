@@ -62,7 +62,7 @@ test.describe("SmellScope 2.1 Complete Guided Scientific Workflow E2E Verificati
     await expect(toPreprocessBtn).toBeEnabled({ timeout: 10000 });
     await toPreprocessBtn.click();
     await expect(page.getByText("Prepare Your Dataset")).toBeVisible();
-    await expect(page.getByText("Retained Rows")).toBeVisible();
+    await expect(page.getByText("Rows analysed")).toBeVisible();
     await expect(page.getByText("Locked Test Partition (20%)")).toBeVisible();
 
     // 5. Transition to Stage 02: Audit
