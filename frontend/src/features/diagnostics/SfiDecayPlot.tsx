@@ -1,4 +1,5 @@
 import React from "react";
+import { chartColors, useTheme } from "@/utils/theme";
 import Plotly from "plotly.js-dist-min";
 // @ts-ignore
 import createPlotlyComponent from "react-plotly.js/factory.js";
@@ -18,8 +19,9 @@ export const SfiDecayPlot: React.FC<SfiDecayPlotProps> = ({
   recallNullMean,
   topFeatureName,
 }) => {
-  const cleanTop = recallTop.map((v) => (v !== null ? v : 0));
-  const cleanNull = recallNullMean.map((v) => (v !== null ? v : 0));
+  // Re-read colours when the theme changes. Missing values stay null (gaps), never 0.
+  const { resolved } = useTheme();
+  const c = React.useMemo(() => chartColors(), [resolved]);
 
   return (
     <div className="w-full h-80 rounded-xl overflow-hidden border border-border bg-bg-card p-3 shadow-inner">
@@ -27,20 +29,22 @@ export const SfiDecayPlot: React.FC<SfiDecayPlotProps> = ({
         data={[
           {
             x: deltas,
-            y: cleanTop,
+            y: recallTop,
             type: "scatter",
             mode: "lines+markers",
             name: `Candidate (${topFeatureName})`,
-            line: { color: "#38BDF8", width: 2.5 },
-            marker: { color: "#38BDF8", size: 6 },
+            line: { color: c.series, width: 2.5 },
+            marker: { color: c.series, size: 6 },
+            connectgaps: false,
           },
           {
             x: deltas,
-            y: cleanNull,
+            y: recallNullMean,
             type: "scatter",
             mode: "lines",
             name: "Monte Carlo Null Mean",
-            line: { color: "#FB923C", width: 2, dash: "dash" },
+            line: { color: c.reference, width: 2, dash: "dash" },
+            connectgaps: false,
           },
         ]}
         layout={{
@@ -48,27 +52,27 @@ export const SfiDecayPlot: React.FC<SfiDecayPlotProps> = ({
           margin: { l: 45, r: 25, t: 30, b: 40 },
           paper_bgcolor: "transparent",
           plot_bgcolor: "transparent",
-          font: { color: "#8993A3", size: 11, family: "Inter, monospace" },
+          font: { color: c.text, size: 11, family: "Inter Variable, Inter, sans-serif" },
           xaxis: {
-            title: { text: "Perturbation Delta (δ)", font: { color: "#C4CBD6", size: 11 } },
-            gridcolor: "#252C38",
-            zerolinecolor: "#252C38",
+            title: { text: "Perturbation Delta (δ)", font: { color: c.axisTitle, size: 11 } },
+            gridcolor: c.grid,
+            zerolinecolor: c.grid,
             tickvals: [0, 0.25, 0.5, 0.75, 1.0],
             ticktext: ["0.0 (Clean)", "0.25", "0.50", "0.75", "1.0 (Full)"],
-            tickfont: { color: "#8993A3" },
+            tickfont: { color: c.text },
           },
           yaxis: {
-            title: { text: "Recall Response", font: { color: "#C4CBD6", size: 11 } },
+            title: { text: "Recall Response", font: { color: c.axisTitle, size: 11 } },
             range: [-0.05, 1.05],
-            gridcolor: "#252C38",
-            zerolinecolor: "#252C38",
-            tickfont: { color: "#8993A3" },
+            gridcolor: c.grid,
+            zerolinecolor: c.grid,
+            tickfont: { color: c.text },
           },
           legend: {
             orientation: "h",
             y: 1.15,
             x: 0.05,
-            font: { color: "#F5F7FA", size: 11 },
+            font: { color: c.textStrong, size: 11 },
           },
           hovermode: "x unified",
         }}

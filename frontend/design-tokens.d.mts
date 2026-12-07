@@ -1,0 +1,12 @@
+export type Theme = "dark" | "light";
+export const THEMES: Theme[];
+export const semantic: Record<string, Record<string, [string, string]>>;
+export const PALETTE_HUES: string[];
+export const SHADES: number[];
+export function paletteHex(hue: string, shade: number, theme: Theme): string;
+export function semanticHex(group: string, name: string, theme: Theme): string;
+export function hexToTriplet(hex: string): string;
+export function buildThemeCss(): Record<string, Record<string, string>>;
+export function tailwindColors(): Record<string, Record<string, string>>;
+export function luminance(hex: string): number;
+export function contrastRatio(a: string, b: string): number;
